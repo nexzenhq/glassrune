@@ -159,7 +159,10 @@ static BOOL glassrunePerformDrag(id self, SEL sel, id<NSDraggingInfo> info) {
     }
     NSWindow *window = [(NSView *)self window];
     if (gDropCallback && window) {
-      gDropCallback((__bridge void *)window, copyCString([paths componentsJoinedByString:@"\n"]));
+      // JSON keeps every path intact (macOS filenames may contain newlines).
+      NSData *json = [NSJSONSerialization dataWithJSONObject:paths options:0 error:nil];
+      NSString *payload = json ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : @"[]";
+      gDropCallback((__bridge void *)window, copyCString(payload));
     }
     return YES;
   }
@@ -191,7 +194,7 @@ static WKWebView *findWebView(NSView *view) {
 }
 
 /// Route Finder file drops on `windowPtr`'s webview to `callback` (window,
-/// newline-separated paths) instead of letting WebKit navigate to them.
+/// JSON array of paths) instead of letting WebKit navigate to them.
 /// Returns false when the window has no webview yet.
 bool glassrune_install_drop_handler(void *windowPtr, DropCallback callback) {
   __block bool ok = false;

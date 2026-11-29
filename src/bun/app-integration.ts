@@ -93,7 +93,13 @@ export function installDropHandler(
   dropHandler = onDrop;
   dropCallback ??= new JSCallback(
     (windowPtr: Pointer, pathsPtr: Pointer) => {
-      const paths = takeString(native, pathsPtr).split("\n").filter((p) => p !== "");
+      let paths: string[] = [];
+      try {
+        const parsed: unknown = JSON.parse(takeString(native, pathsPtr));
+        if (Array.isArray(parsed)) paths = parsed.filter((p): p is string => typeof p === "string");
+      } catch (error) {
+        console.error("app-integration: bad drop payload", error);
+      }
       dropHandler?.(Number(windowPtr), paths);
     },
     { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.void, threadsafe: true },

@@ -62,6 +62,16 @@ const cliSource = (() => {
   return existsSync(path) ? path : null;
 })();
 
+// Finder / Dock opens can arrive before the main window is built (cold
+// launch). The SDK emits them without replay, so the listener is attached
+// before the first await below and buffers until boot finishes.
+const earlyUrls: string[] = [];
+let booted = false;
+Electrobun.events.on("open-url", (event: { data: { url: string } }) => {
+  if (booted) handleOpenUrl(event.data.url);
+  else earlyUrls.push(event.data.url);
+});
+
 // Check if Vite dev server is running for HMR
 async function getMainViewUrl(): Promise<string> {
   const channel = await Updater.localInfo.channel();
@@ -489,15 +499,6 @@ const appBridge: AppBridge = {
 };
 
 // -- Boot --
-
-// Finder / Dock opens can arrive before the main window is built (cold
-// launch); buffer them until it exists.
-const earlyUrls: string[] = [];
-let booted = false;
-Electrobun.events.on("open-url", (event: { data: { url: string } }) => {
-  if (booted) handleOpenUrl(event.data.url);
-  else earlyUrls.push(event.data.url);
-});
 
 Electrobun.events.on("before-quit", () => {
   quitting = true;
