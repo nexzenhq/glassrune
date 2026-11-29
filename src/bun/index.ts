@@ -4,17 +4,14 @@ import {
   ContextMenu,
   Updater,
   Utils,
-  type ApplicationMenuItemConfig,
 } from "electrobun/main";
-import settingsSchema from "../../shared/settings.schema.json";
-import type {
-  AppRPC,
-  BunRequestName,
-  BunRequestParams,
-  BunRequestResponse,
-  NativeMenuItem,
-  StartupState,
-} from "../shared/rpc";
+import type { AppRPC, WebviewMessages } from "../shared/rpc";
+import { startAssetServer } from "./backend/assets";
+import { Settings } from "./backend/config";
+import { AppDataStore } from "./backend/store";
+import { WindowState } from "./backend/window-state";
+import { WorkspaceService } from "./backend/workspace";
+import { createHandlers, type NativeBridge } from "./handlers";
 import { applyVibrancy, setContentMinSize, setHasShadow } from "./window-effects";
 
 const DEV_SERVER_PORT = 5173;
@@ -36,176 +33,12 @@ const SHOW_FALLBACK_MS = 3000;
 // fullscreen changes.
 const TRAFFIC_LIGHTS = { x: 20, y: 21 };
 
-// -- Settings defaults (Writer's config.rs::default_settings) --
+// -- App-wide services --
 
-type SettingDef = { key: string; default: unknown };
-
-const defaultSettings: Record<string, unknown> = Object.fromEntries(
-  (settingsSchema.settings as SettingDef[]).map((def) => [def.key, def.default]),
-);
-
-// Global settings layer, in memory only. Mirrors config.rs (defaults <-
-// global overrides) so the frontend's optimistic writes stick for the
-// session. TODO(phase 3): persist to the app data dir and add the
-// per-workspace layer.
-const globalSettings: Record<string, unknown> = {};
-
-function mergedSettings(): Record<string, unknown> {
-  return { ...defaultSettings, ...globalSettings };
-}
-
-function assertGlobalScope(scope: string) {
-  // Writer errors the same way when no workspace config path exists, and no
-  // workspace can be open until phase 3.
-  if (scope === "workspace") throw new Error("no workspace config path");
-}
-
-// -- Request handlers --
-
-type Handlers = {
-  [K in BunRequestName]: (
-    params: BunRequestParams<K>,
-  ) => BunRequestResponse<K> | Promise<BunRequestResponse<K>>;
-};
-
-function notImplemented(command: string): never {
-  throw new Error(`NotImplemented: ${command}`);
-}
-
-function stub<K extends BunRequestName>(command: K): Handlers[K] {
-  return () => notImplemented(command);
-}
-
-function toElectrobunMenu(items: NativeMenuItem[]): ApplicationMenuItemConfig[] {
-  return items.map((item) => {
-    if (item.type === "separator") return { type: "divider" };
-    return {
-      label: item.label,
-      action: item.action,
-      enabled: item.enabled,
-      checked: item.checked,
-      accelerator: item.accelerator,
-      ...(item.submenu ? { submenu: toElectrobunMenu(item.submenu) } : {}),
-    };
-  });
-}
-
-/** `["md", "txt"]` filters -> Electrobun's comma-separated extension list. */
-function allowedFileTypes(filters: { extensions: string[] }[] | undefined): string {
-  const exts = filters?.flatMap((f) => f.extensions) ?? [];
-  return exts.length > 0 ? exts.join(",") : "*";
-}
-
-const handlers: Handlers = {
-  // Telemetry is dropped in Glassrune: never prompt, never send.
-  telemetry_should_prompt: () => false,
-  telemetry_mark_prompted: () => {},
-  telemetry_report_declined: () => {},
-
-  // No recents or restore until phase 3.
-  get_startup_state: (): StartupState => ({
-    settings: mergedSettings(),
-    recent_workspaces: [],
-    restore_bundle: null,
-    standalone_file: null,
-  }),
-  get_settings: () => mergedSettings(),
-  get_setting: ({ key }) => mergedSettings()[key] ?? null,
-  set_setting: ({ key, value, scope }) => {
-    assertGlobalScope(scope);
-    globalSettings[key] = value;
-    return value;
-  },
-  reset_setting: ({ key, scope }) => {
-    assertGlobalScope(scope);
-    delete globalSettings[key];
-  },
-
-  record_recent_file: stub("record_recent_file"),
-  remove_recent_file: stub("remove_recent_file"),
-  get_recent_files_global: stub("get_recent_files_global"),
-  cli_status: stub("cli_status"),
-  install_cli: stub("install_cli"),
-  uninstall_cli: stub("uninstall_cli"),
-  save_clipboard_image: stub("save_clipboard_image"),
-  open_workspace_in_file_manager: stub("open_workspace_in_file_manager"),
-  close_workspace: stub("close_workspace"),
-  open_workspace_in_terminal: stub("open_workspace_in_terminal"),
-  open_workspace: stub("open_workspace"),
-  restore_workspace: stub("restore_workspace"),
-  get_recent_workspaces: stub("get_recent_workspaces"),
-  remove_recent_workspace: stub("remove_recent_workspace"),
-  take_pending_open: stub("take_pending_open"),
-  open_workspace_in_new_window: stub("open_workspace_in_new_window"),
-  open_file_in_standalone_window: stub("open_file_in_standalone_window"),
-  watch_standalone_file: stub("watch_standalone_file"),
-  save_session: stub("save_session"),
-  load_session: stub("load_session"),
-  list_system_fonts: stub("list_system_fonts"),
-  index_workspace: stub("index_workspace"),
-  fuzzy_search: stub("fuzzy_search"),
-  find_file_by_name: stub("find_file_by_name"),
-  read_directory: stub("read_directory"),
-  read_file: stub("read_file"),
-  write_file: stub("write_file"),
-  read_recent_files: stub("read_recent_files"),
-  read_file_entries: stub("read_file_entries"),
-  create_file: stub("create_file"),
-  create_directory: stub("create_directory"),
-  create_sidebar_entry: stub("create_sidebar_entry"),
-  rename_entry: stub("rename_entry"),
-  delete_entry: stub("delete_entry"),
-  file_exists: stub("file_exists"),
-  reveal_in_file_manager: stub("reveal_in_file_manager"),
-
-  // -- Plugin / window replacements (thin wrappers over Electrobun APIs) --
-  dialog_open: async ({ directory = false, multiple = false, defaultPath, filters }) => {
-    // Electrobun's dialog has no title option; Writer's "Open Folder" /
-    // "Open File" titles are dropped.
-    const paths = (
-      await Utils.openFileDialog({
-        startingFolder: defaultPath ?? "~/",
-        allowedFileTypes: directory ? "*" : allowedFileTypes(filters),
-        canChooseFiles: !directory,
-        canChooseDirectory: directory,
-        allowsMultipleSelection: multiple,
-      })
-    ).filter((p) => p !== "");
-    if (paths.length === 0) return null;
-    return multiple ? paths : paths[0];
-  },
-  clipboard_write_text: ({ text }) => Utils.clipboardWriteText(text),
-  clipboard_read_text: () => Utils.clipboardReadText(),
-  store_get: stub("store_get"),
-  store_set: stub("store_set"),
-  opener_open_url: ({ url }) => {
-    Utils.openExternal(url);
-  },
-  opener_open_path: ({ path }) => {
-    Utils.openPath(path);
-  },
-  window_close: () => mainWindow.close(),
-  show_context_menu: ({ items }) => {
-    ContextMenu.showContextMenu(toElectrobunMenu(items));
-  },
-};
-
-const rpc = BrowserView.defineRPC<AppRPC>({
-  maxRequestTime: Infinity,
-  handlers: {
-    requests: handlers,
-    messages: {
-      ready: () => showMainWindow("ready"),
-    },
-  },
-});
-
-ContextMenu.on("context-menu-clicked", (event) => {
-  const { action } = (event as { data: { action: string } }).data;
-  rpc.send.context_menu_clicked({ action });
-});
-
-// -- Window --
+const dataDir = Utils.paths.userData;
+const store = new AppDataStore(dataDir);
+console.log(`App data: ${dataDir}`);
+const assets = startAssetServer();
 
 // Check if Vite dev server is running for HMR
 async function getMainViewUrl(): Promise<string> {
@@ -222,29 +55,84 @@ async function getMainViewUrl(): Promise<string> {
   return "views://mainview/index.html";
 }
 
-const url = await getMainViewUrl();
+const baseUrl = await getMainViewUrl();
+/** The webview reads `assetBase` synchronously for `convertFileSrc`. */
+const viewUrl = `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}assetBase=${encodeURIComponent(assets.base)}`;
 
-const mainWindow = new BrowserWindow({
-  title: "",
-  url,
-  rpc,
-  titleBarStyle: "hiddenInset",
-  transparent: true,
-  hidden: true,
-  frame: { ...WINDOW_SIZE },
+// Context-menu clicks are app-global in Electrobun; route them to the window
+// that opened the menu.
+let contextMenuOwner: ((action: string) => void) | null = null;
+ContextMenu.on("context-menu-clicked", (event) => {
+  const { action } = (event as { data: { action: string } }).data;
+  contextMenuOwner?.(action);
 });
-mainWindow.center();
-mainWindow.setWindowButtonPosition(TRAFFIC_LIGHTS.x, TRAFFIC_LIGHTS.y);
-applyVibrancy(mainWindow);
-setHasShadow(mainWindow, true);
-setContentMinSize(mainWindow, MIN_SIZE.width, MIN_SIZE.height);
 
-let shown = false;
-function showMainWindow(reason: "ready" | "fallback") {
-  if (shown) return;
-  shown = true;
-  console.log(`Showing main window (${reason})`);
-  mainWindow.show();
-  mainWindow.activate();
+function createAppWindow() {
+  const state = new WindowState(new Settings(dataDir));
+  let win: BrowserWindow | null = null;
+
+  const emit = <K extends keyof WebviewMessages>(name: K, payload: WebviewMessages[K]) => {
+    (rpc.send as unknown as Record<string, (p: unknown) => void>)[name](payload);
+  };
+
+  const native: NativeBridge = {
+    moveToTrash: (path) => Utils.moveToTrash(path),
+    openPath: (path) => {
+      Utils.openPath(path);
+    },
+    openExternal: (url) => {
+      Utils.openExternal(url);
+    },
+    clipboardReadText: () => Utils.clipboardReadText(),
+    clipboardWriteText: (text) => Utils.clipboardWriteText(text),
+    openFileDialog: (opts) => Utils.openFileDialog(opts),
+    showContextMenu: (items) => {
+      contextMenuOwner = (action) => emit("context_menu_clicked", { action });
+      ContextMenu.showContextMenu(items);
+    },
+    closeWindow: () => win?.close(),
+  };
+
+  const workspace = new WorkspaceService(store, {
+    directoryChanged: (event) => emit("fs:directory-changed", event),
+    indexComplete: (event) => emit("index:complete", event),
+  });
+
+  let shown = false;
+  const show = (reason: "ready" | "fallback") => {
+    if (shown || !win) return;
+    shown = true;
+    console.log(`Showing window (${reason})`);
+    win.show();
+    win.activate();
+  };
+
+  const rpc = BrowserView.defineRPC<AppRPC>({
+    maxRequestTime: Infinity,
+    handlers: {
+      requests: createHandlers(state, { store, workspace, native, emit }),
+      messages: {
+        ready: () => show("ready"),
+      },
+    },
+  });
+
+  win = new BrowserWindow({
+    title: "",
+    url: viewUrl,
+    rpc,
+    titleBarStyle: "hiddenInset",
+    transparent: true,
+    hidden: true,
+    frame: { ...WINDOW_SIZE },
+  });
+  win.center();
+  win.setWindowButtonPosition(TRAFFIC_LIGHTS.x, TRAFFIC_LIGHTS.y);
+  applyVibrancy(win);
+  setHasShadow(win, true);
+  setContentMinSize(win, MIN_SIZE.width, MIN_SIZE.height);
+  setTimeout(() => show("fallback"), SHOW_FALLBACK_MS);
+  return { win, state };
 }
-setTimeout(() => showMainWindow("fallback"), SHOW_FALLBACK_MS);
+
+createAppWindow();
