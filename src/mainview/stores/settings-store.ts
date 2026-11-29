@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import { applyCssVarBindings, applyTheme } from "@/lib/theme";
 import type { SettingsMap, SettingKey } from "@/lib/settings-schema";
 

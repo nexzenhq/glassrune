@@ -1,6 +1,6 @@
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import { useSettingsStore } from "@/stores/settings-store";
-import type { SessionTabData } from "@/lib/tauri";
+import type { SessionTabData } from "@/lib/ipc";
 
 interface Session {
   tabs: SessionTabData[];

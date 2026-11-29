@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { FileContent } from "@/types/fs";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import {
   getFrontmatterDisplayDate,
   inferTitle,

@@ -4,7 +4,7 @@ import { Cancel01Icon, File02Icon } from "@hugeicons/core-free-icons";
 import { useGlobalRecentFiles } from "@/hooks/use-global-recent-files";
 import { useActiveFilePath } from "@/hooks/use-tabs";
 import { getFileStem } from "@/lib/paths";
-import type { RecentFile } from "@/lib/tauri";
+import type { RecentFile } from "@/lib/ipc";
 import { SIDEBAR_SECTION_LABEL_CLASS } from "./sidebar/sidebar-section";
 
 interface CompactRecentsListProps {

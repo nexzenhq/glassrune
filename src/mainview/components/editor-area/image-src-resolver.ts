@@ -1,4 +1,4 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { convertFileSrc } from "@/lib/native";
 import { imageSrcResolverFacet } from "@/lib/prosemark-core/imageSrc";
 import { decodeLinkPath, getParentDir, normalizeMarkdownDestination } from "@/lib/paths";
 

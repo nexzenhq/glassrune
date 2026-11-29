@@ -34,8 +34,8 @@ import { useGlobalRecentFiles } from "@/hooks/use-global-recent-files";
 import { openStandaloneFile } from "@/hooks/use-open-drop";
 import { settingsKind } from "@/components/editor-area/page-kinds/settings";
 import { getFileName, getFileStem, getParentDir } from "@/lib/paths";
-import * as tauri from "@/lib/tauri";
-import type { RecentFile } from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
+import type { RecentFile } from "@/lib/ipc";
 
 function toCreatePath(root: string, rawName: string) {
   const trimmed = rawName.trim();

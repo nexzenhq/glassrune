@@ -22,7 +22,7 @@ import {
 import { useOpenFile } from "@/hooks/use-tabs";
 import { useBooleanSetting, useSetting } from "@/hooks/use-settings";
 import { useWorkspaceRoot } from "@/hooks/use-workspace";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import { getFileStem, getParentDir } from "@/lib/paths";
 import { useMoveEntry } from "./use-move-entry";
 import { useTreeDrag } from "./use-tree-drag";

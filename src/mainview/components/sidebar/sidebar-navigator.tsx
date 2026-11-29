@@ -1,5 +1,5 @@
 import { useCallback, useState, type MouseEvent } from "react";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { writeText } from "@/lib/native";
 import { useWorkspace } from "@/hooks/use-workspace";
 import { useBooleanSetting, useSetting } from "@/hooks/use-settings";
 import {
@@ -20,7 +20,7 @@ import {
   usePinnedSidebarFiles,
   useRecentSidebarFiles,
 } from "@/hooks/use-sidebar-files";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import { getFileStem, getParentDir, getRelativePath } from "@/lib/paths";
 import { duplicateFile } from "./duplicate-file";
 import { useMoveEntry } from "./use-move-entry";

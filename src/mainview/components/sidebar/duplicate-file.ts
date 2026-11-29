@@ -1,4 +1,4 @@
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import { getOpenFile } from "@/hooks/editor-api";
 import { serializeDocument } from "@/lib/frontmatter";
 import { getFileStem } from "@/lib/paths";

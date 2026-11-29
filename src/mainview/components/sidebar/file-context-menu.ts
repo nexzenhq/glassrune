@@ -1,6 +1,4 @@
-import { Menu } from "@tauri-apps/api/menu/menu";
-import { PredefinedMenuItem } from "@tauri-apps/api/menu/predefinedMenuItem";
-import { MenuItem } from "@tauri-apps/api/menu/menuItem";
+import { Menu, PredefinedMenuItem, MenuItem } from "@/lib/native";
 import { detectPlatform, revealLabelForPlatform, type Platform } from "./context-menu-utils";
 
 export { detectPlatform, revealLabelForPlatform, type Platform } from "./context-menu-utils";

@@ -5,7 +5,7 @@ import {
   useWorkspaceFileCount,
 } from "@/hooks/use-file-tree";
 import { useWorkspaceRoot } from "@/hooks/use-workspace";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import type { DirEntry } from "@/types/fs";
 
 export const SIDEBAR_SECTION_PAGE_SIZE = 6;

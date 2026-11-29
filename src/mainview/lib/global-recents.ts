@@ -1,5 +1,5 @@
 import { useEditorStore } from "@/stores/editor-store";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 
 /** Record a file into the global recents list (app-wide, cross-workspace).
  *  Errors are logged, not surfaced — recents are best-effort metadata. */

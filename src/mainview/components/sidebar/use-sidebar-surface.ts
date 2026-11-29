@@ -3,7 +3,7 @@ import { useRefreshDirectory } from "@/hooks/use-file-tree";
 import { useBooleanSetting, useSetSetting, useSetting } from "@/hooks/use-settings";
 import { useWorkspaceRoot } from "@/hooks/use-workspace";
 import { getWorkspaceIdentity, isCurrentWorkspaceIdentity } from "@/hooks/workspace-api";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import { createSidebarEntryAndRename } from "./create-sidebar-entry-and-rename";
 import { showSidebarSurfaceContextMenu } from "./sidebar-surface-context-menu";
 import { openSidebarDirectoryInTerminal } from "./sidebar-terminal-action";

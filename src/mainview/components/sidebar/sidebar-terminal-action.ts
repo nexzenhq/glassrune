@@ -1,4 +1,4 @@
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import type { DirEntry } from "@/types/fs";
 
 export interface SidebarTerminalActionDependencies {

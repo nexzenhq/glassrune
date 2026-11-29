@@ -5,7 +5,7 @@ import {
   useRewritePinnedPath,
 } from "@/hooks/use-file-tree";
 import { renameOpenFile, rewritePathPrefix } from "@/hooks/editor-api";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import { getParentDir } from "@/lib/paths";
 import type { DirEntry } from "@/types/fs";
 import { canMoveInto, computeMovePath } from "./tree-move";

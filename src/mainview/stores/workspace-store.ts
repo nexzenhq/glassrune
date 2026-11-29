@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { DirEntry } from "@/types/fs";
-import type { RestoreWorkspaceResponse } from "@/lib/tauri";
-import * as tauri from "@/lib/tauri";
+import type { RestoreWorkspaceResponse } from "@/lib/ipc";
+import * as tauri from "@/lib/ipc";
 import { getParentDir } from "@/lib/paths";
 import { getPreference, setPreference } from "@/lib/preferences";
 import { saveSession, loadSession } from "@/lib/session";

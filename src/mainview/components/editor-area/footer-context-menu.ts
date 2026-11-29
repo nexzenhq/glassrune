@@ -1,5 +1,4 @@
-import { Menu } from "@tauri-apps/api/menu/menu";
-import { CheckMenuItem } from "@tauri-apps/api/menu/checkMenuItem";
+import { Menu, CheckMenuItem } from "@/lib/native";
 import type { DocumentStats } from "@/lib/document-stats";
 
 /**

@@ -1,4 +1,4 @@
-import type { SidebarEntryKind } from "@/lib/tauri";
+import type { SidebarEntryKind } from "@/lib/ipc";
 
 interface CreatedSidebarEntry {
   path: string;

@@ -1,8 +1,4 @@
-import { Menu } from "@tauri-apps/api/menu/menu";
-import { PredefinedMenuItem } from "@tauri-apps/api/menu/predefinedMenuItem";
-import { MenuItem } from "@tauri-apps/api/menu/menuItem";
-import { Submenu } from "@tauri-apps/api/menu/submenu";
-import { LogicalPosition } from "@tauri-apps/api/dpi";
+import { Menu, PredefinedMenuItem, MenuItem, Submenu, LogicalPosition } from "@/lib/native";
 import {
   detectPlatform,
   revealLabelForPlatform,

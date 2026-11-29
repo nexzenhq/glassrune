@@ -15,8 +15,8 @@ import {
   type CompletionContext,
   type CompletionResult,
 } from "@codemirror/autocomplete";
-import { convertFileSrc } from "@tauri-apps/api/core";
-import * as tauri from "@/lib/tauri";
+import { convertFileSrc } from "@/lib/native";
+import * as tauri from "@/lib/ipc";
 import { getFileStem } from "@/lib/paths";
 import { getWorkspaceRoot } from "@/hooks/workspace-api";
 import * as editorApi from "@/hooks/editor-api";

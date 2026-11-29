@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type RefObject } from "react";
 import type { EditorView } from "@codemirror/view";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { writeText } from "@/lib/native";
 import { useDocumentHeadings, type DocumentHeading } from "@/hooks/use-document-headings";
 import { ScrollFade } from "@/components/scroll-fade";
 import { SurfaceCard } from "@/components/surface-card";

@@ -5,7 +5,7 @@ import { useWorkspaceStore } from "@/stores/workspace-store";
 import { toggleSidebar } from "@/hooks/use-sidebar";
 import { resetZoom, zoomIn, zoomOut } from "@/hooks/zoom-api";
 import { getWorkspaceChromeMode } from "@/lib/compact-mode";
-import { closeWindow } from "@/lib/tauri";
+import { closeWindow } from "@/lib/ipc";
 
 function isEditableTargetFocused(): boolean {
   const active = document.activeElement;

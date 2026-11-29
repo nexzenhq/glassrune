@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import type { SearchResult } from "@/types/fs";
 
 export function useFuzzySearch(query: string, limit = 20) {

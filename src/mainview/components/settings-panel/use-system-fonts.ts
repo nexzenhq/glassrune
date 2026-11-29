@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listSystemFonts } from "@/lib/tauri";
+import { listSystemFonts } from "@/lib/ipc";
 
 // Shared across all three Typography rows. Clear on failure so a later mount
 // can retry the IPC request.

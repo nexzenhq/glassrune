@@ -1,8 +1,4 @@
-import { Menu } from "@tauri-apps/api/menu/menu";
-import { CheckMenuItem } from "@tauri-apps/api/menu/checkMenuItem";
-import { MenuItem } from "@tauri-apps/api/menu/menuItem";
-import { PredefinedMenuItem } from "@tauri-apps/api/menu/predefinedMenuItem";
-import { Submenu } from "@tauri-apps/api/menu/submenu";
+import { Menu, CheckMenuItem, MenuItem, PredefinedMenuItem, Submenu } from "@/lib/native";
 import { detectPlatform, openFolderLabelForPlatform, type Platform } from "./context-menu-utils";
 import { SIDEBAR_SORT_MODES, type SidebarSortMode } from "./sidebar-sort";
 

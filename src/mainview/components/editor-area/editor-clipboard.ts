@@ -3,7 +3,7 @@ import type { Extension } from "@codemirror/state";
 import * as editorApi from "@/hooks/editor-api";
 import { parseDocument, parseFrontmatter } from "@/lib/frontmatter";
 import { formatMarkdownDestination } from "@/lib/paths";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import { showEditorNotice } from "./editor-notice-store";
 
 const MAX_IMAGE_SIZE_MB = 5;

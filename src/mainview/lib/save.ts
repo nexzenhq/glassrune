@@ -1,7 +1,7 @@
 import { useSettingsStore } from "@/stores/settings-store";
 import type { OpenFile } from "@/hooks/editor-api";
 import { serializeDocument } from "@/lib/frontmatter";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 
 const THROTTLE_MS = 1000;
 

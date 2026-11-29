@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { useCloseWorkspace, useWorkspace } from "@/hooks/use-workspace";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import {
   showNativeContextMenu,
   type MenuItemSpec,

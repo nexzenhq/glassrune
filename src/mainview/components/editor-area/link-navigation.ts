@@ -1,6 +1,6 @@
 import { EditorView } from "@codemirror/view";
 import { type Extension, Prec } from "@codemirror/state";
-import { openPath, openUrl } from "@tauri-apps/plugin-opener";
+import { openPath, openUrl } from "@/lib/native";
 import * as editorApi from "@/hooks/editor-api";
 import { getWorkspaceRoot } from "@/hooks/workspace-api";
 import { buildSlugIndex, parseDocumentHeadings } from "@/hooks/use-document-headings";
@@ -8,7 +8,7 @@ import type { DocumentHeading } from "@/hooks/use-document-headings";
 import { resolveLinkTarget } from "@/lib/paths";
 import { setPendingAnchor } from "@/lib/pending-anchor";
 import { linkUrlAt, rawUrlAt } from "@/lib/prosemark-core/links";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import { findOuterScroller, scrollPosToSafeTop } from "./editor-scroll";
 import { showEditorNotice } from "./editor-notice-store";
 

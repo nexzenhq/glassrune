@@ -1,6 +1,4 @@
-import { Menu } from "@tauri-apps/api/menu/menu";
-import { PredefinedMenuItem } from "@tauri-apps/api/menu/predefinedMenuItem";
-import { MenuItem } from "@tauri-apps/api/menu/menuItem";
+import { Menu, PredefinedMenuItem, MenuItem } from "@/lib/native";
 
 export type BulkMenuActionId = "delete" | "copy-relative-paths" | "copy-absolute-paths";
 

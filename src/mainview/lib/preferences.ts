@@ -1,4 +1,4 @@
-import { load } from "@tauri-apps/plugin-store";
+import { load } from "@/lib/native";
 
 let storePromise: ReturnType<typeof load> | null = null;
 

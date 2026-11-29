@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import * as tauri from "@/lib/tauri";
-import type { RecentFile } from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
+import type { RecentFile } from "@/lib/ipc";
 
 // This hook's `files` state is populated from async Tauri IPC and optimistically
 // mutated by remove() — it is not derivable during render, so no-derived-state

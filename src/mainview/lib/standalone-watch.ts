@@ -1,6 +1,6 @@
 import { useEditorStore } from "@/stores/editor-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 
 // Single write path for the standalone single-file watcher. Whenever the
 // active file changes in a standalone compact window (no workspace) — via the

@@ -1,7 +1,14 @@
-import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { closeCurrentWindow, invoke, notifyReady, open as openDialog } from "@/lib/native";
 import sidebarEntryKinds from "@shared/sidebar-entry-kinds.json";
+import type {
+  ImageSaveResult,
+  PendingOpenPayload,
+  RecentFile,
+  RestoreWorkspaceResponse,
+  SessionData,
+  SessionTabData,
+  StartupState,
+} from "../../shared/rpc";
 import type {
   DirEntry,
   FileContent,
@@ -10,6 +17,17 @@ import type {
   WriteResult,
   WorkspaceInfo,
 } from "@/types/fs";
+
+// Wire types are defined once, next to the RPC contract.
+export type {
+  PendingOpenPayload,
+  RecentFile,
+  RestoreWorkspaceResponse,
+  SerializedLocationData,
+  SessionData,
+  SessionTabData,
+  StartupState,
+} from "../../shared/rpc";
 
 // Filesystem commands
 export function readDirectory(path: string): Promise<DirEntry[]> {
@@ -95,18 +113,6 @@ export function openWorkspaceInNewWindow(path: string, file?: string | null): Pr
   return invoke("open_workspace_in_new_window", { path, file: file ?? null });
 }
 
-/** Bundled startup-restore IPC. Returns workspace info, root directory
- *  entries, the recents list, the persisted session, and (when available)
- *  the active tab's file content in a single round trip. */
-export interface RestoreWorkspaceResponse {
-  workspace: WorkspaceInfo;
-  entries: DirEntry[];
-  recent_workspaces: string[];
-  session: SessionData | null;
-  active_file: FileContent | null;
-  open_file: string | null;
-}
-
 export function restoreWorkspace(path: string): Promise<RestoreWorkspaceResponse> {
   return invoke("restore_workspace", { path });
 }
@@ -152,15 +158,6 @@ export function watchStandaloneFile(path: string): Promise<void> {
 }
 
 // Global recents (persisted across workspaces in the app data dir)
-/** A recently-opened file with its last-opened time. `opened_at` is unix
- *  seconds; `0` marks a legacy entry whose open time is unknown. */
-export interface RecentFile {
-  path: string;
-  name: string;
-  title: string | null;
-  opened_at: number;
-}
-
 export function recordRecentFile(path: string): Promise<void> {
   return invoke("record_recent_file", { path });
 }
@@ -174,22 +171,6 @@ export function getRecentFilesGlobal(limit?: number): Promise<RecentFile[]> {
 }
 
 // Session commands
-export interface SessionData {
-  tabs?: SessionTabData[];
-  active_index?: number | null;
-}
-
-export interface SerializedLocationData {
-  kind: string;
-  [key: string]: unknown;
-}
-
-export interface SessionTabData {
-  location: SerializedLocationData;
-  back: SerializedLocationData[];
-  forward: SerializedLocationData[];
-}
-
 export function saveSession(
   workspaceRoot: string,
   tabs: SessionTabData[],
@@ -256,11 +237,6 @@ export function telemetryReportDeclined(): Promise<void> {
 // Pending open queue (drag-drop / CLI arg / dock open). A folder open
 // carries `workspace`; a markdown-file open carries only `file` and opens
 // standalone (compact window, no workspace).
-export interface PendingOpenPayload {
-  workspace: string | null;
-  file: string | null;
-}
-
 export function takePendingOpen(): Promise<PendingOpenPayload | null> {
   return invoke("take_pending_open");
 }
@@ -270,29 +246,19 @@ export function takePendingOpen(): Promise<PendingOpenPayload | null> {
 // imports statically from `@/lib/settings-schema` rather than fetching over
 // IPC. Rust still uses the JSON internally (config.rs::settings_schema) for
 // defaults; the IPC just doesn't expose it to TS.
-export interface StartupState {
-  settings: Record<string, unknown>;
-  recent_workspaces: string[];
-  restore_bundle: RestoreWorkspaceResponse | null;
-  /** Standalone compact-mode open (CLI arg / drag-drop of a markdown file).
-   *  Mutually exclusive with `restore_bundle`; the single-file watcher is
-   *  already running by the time this returns. */
-  standalone_file: FileContent | null;
-}
-
 export function getStartupState(): Promise<StartupState> {
   return invoke("get_startup_state");
 }
 
 // Window commands
 export function showMainWindow(): Promise<void> {
-  return getCurrentWindow().show();
+  return notifyReady();
 }
 
 /** Request a close of this window. Goes through the close-requested event,
- *  so the main window is hidden rather than destroyed (`lib.rs`). */
+ *  so the main window is hidden rather than destroyed (Writer's `lib.rs`). */
 export function closeWindow(): Promise<void> {
-  return getCurrentWindow().close();
+  return closeCurrentWindow();
 }
 
 // Image commands
@@ -300,6 +266,6 @@ export function saveClipboardImage(
   markdownFilePath: string,
   imageData: number[],
   format: string,
-): Promise<{ relative_path: string; absolute_path: string }> {
+): Promise<ImageSaveResult> {
   return invoke("save_clipboard_image", { markdownFilePath, imageData, format });
 }

@@ -1,5 +1,5 @@
 import { useCallback, useTransition, type MouseEvent } from "react";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { writeText } from "@/lib/native";
 import {
   useActiveTabId,
   useCanNavigateBack,

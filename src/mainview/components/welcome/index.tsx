@@ -1,5 +1,5 @@
 import { useWorkspace } from "@/hooks/use-workspace";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import { getParentDir } from "@/lib/paths";
 
 export function WelcomeScreen() {

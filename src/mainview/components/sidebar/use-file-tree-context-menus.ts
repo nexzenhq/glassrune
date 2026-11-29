@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { writeText } from "@/lib/native";
 import {
   getOpenFile,
   getOpenFiles,
@@ -7,7 +7,7 @@ import {
   removePathReferences,
   removePathsWithPrefix,
 } from "@/hooks/editor-api";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 import { getWorkspaceIdentity, isCurrentWorkspaceIdentity } from "@/hooks/workspace-api";
 import { getParentDir, getRelativePath } from "@/lib/paths";
 import { duplicateFile } from "./duplicate-file";

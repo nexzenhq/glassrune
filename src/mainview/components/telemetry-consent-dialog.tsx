@@ -2,7 +2,7 @@ import { InformationCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useRef, useState } from "react";
 import { useSetSetting } from "@/hooks/use-settings";
-import * as tauri from "@/lib/tauri";
+import * as tauri from "@/lib/ipc";
 
 /** What the dialog claims we collect. Kept as data next to the copy so it stays
  *  in step with the event table in `docs/telemetry.md` and the property set in
