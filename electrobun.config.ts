@@ -6,6 +6,9 @@ export default {
 		identifier: "dev.ardzero.glassrune",
 		version: "0.1.0",
 	},
+	scripts: {
+		preBuild: "scripts/build-native.ts",
+	},
 	build: {
 		mainProcess: "bun",
 		bun: {
@@ -15,9 +18,11 @@ export default {
 		copy: {
 			"dist/index.html": "views/mainview/index.html",
 			"dist/assets": "views/mainview/assets",
+			// Native window effects (vibrancy, min size), built by preBuild.
+			"native/out/libglassrune.dylib": "native/libglassrune.dylib",
 		},
 		// Ignore Vite output in watch mode — HMR handles view rebuilds separately
-		watchIgnore: ["dist/**"],
+		watchIgnore: ["dist/**", "native/out/**"],
 		mac: {
 			bundleCEF: false,
 		},

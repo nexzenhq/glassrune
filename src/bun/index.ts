@@ -15,6 +15,7 @@ import type {
   NativeMenuItem,
   StartupState,
 } from "../shared/rpc";
+import { applyVibrancy, setContentMinSize, setHasShadow } from "./window-effects";
 
 const DEV_SERVER_PORT = 5173;
 const DEV_SERVER_URL = `http://localhost:${DEV_SERVER_PORT}`;
@@ -234,6 +235,9 @@ const mainWindow = new BrowserWindow({
 });
 mainWindow.center();
 mainWindow.setWindowButtonPosition(TRAFFIC_LIGHTS.x, TRAFFIC_LIGHTS.y);
+applyVibrancy(mainWindow);
+setHasShadow(mainWindow, true);
+setContentMinSize(mainWindow, MIN_SIZE.width, MIN_SIZE.height);
 
 let shown = false;
 function showMainWindow(reason: "ready" | "fallback") {
@@ -244,12 +248,3 @@ function showMainWindow(reason: "ready" | "fallback") {
   mainWindow.activate();
 }
 setTimeout(() => showMainWindow("fallback"), SHOW_FALLBACK_MS);
-
-// Electrobun has no minWidth/minHeight window option, so snap back on
-// resize. TODO: replace with a native min size (NSWindow.contentMinSize via
-// FFI, phase 2) - this lets the frame dip below the minimum mid-drag.
-mainWindow.on("resize", (event) => {
-  const { width, height } = (event as { data: { width: number; height: number } }).data;
-  if (width >= MIN_SIZE.width && height >= MIN_SIZE.height) return;
-  mainWindow.setSize(Math.max(width, MIN_SIZE.width), Math.max(height, MIN_SIZE.height));
-});
