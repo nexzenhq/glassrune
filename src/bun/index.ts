@@ -10,6 +10,7 @@ import { startAssetServer } from "./backend/assets";
 import { Settings } from "./backend/config";
 import { AppDataStore } from "./backend/store";
 import { WindowState } from "./backend/window-state";
+import { startWorkspaceWatcher } from "./backend/watcher";
 import { WorkspaceService } from "./backend/workspace";
 import { createHandlers, type NativeBridge } from "./handlers";
 import { applyVibrancy, setContentMinSize, setHasShadow } from "./window-effects";
@@ -93,10 +94,25 @@ function createAppWindow() {
     closeWindow: () => win?.close(),
   };
 
-  const workspace = new WorkspaceService(store, {
-    directoryChanged: (event) => emit("fs:directory-changed", event),
-    indexComplete: (event) => emit("index:complete", event),
-  });
+  const watcherEvents = {
+    fileChanged: (event: WebviewMessages["fs:file-changed"]) => emit("fs:file-changed", event),
+    directoryChanged: (event: WebviewMessages["fs:directory-changed"]) =>
+      emit("fs:directory-changed", event),
+    settingsChanged: (identity: WebviewMessages["settings:changed"]) =>
+      emit("settings:changed", identity),
+  };
+  const workspace = new WorkspaceService(
+    store,
+    {
+      directoryChanged: watcherEvents.directoryChanged,
+      indexComplete: (event) => emit("index:complete", event),
+    },
+    {
+      onWorkspaceOpened: (windowState, root, epoch) => {
+        windowState.watcher = startWorkspaceWatcher(windowState, root, epoch, watcherEvents);
+      },
+    },
+  );
 
   let shown = false;
   const show = (reason: "ready" | "fallback") => {

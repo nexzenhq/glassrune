@@ -18,6 +18,7 @@ import { saveClipboardImage } from "./backend/images";
 import { findFileByName, fuzzySearch, indexWorkspace } from "./backend/indexer";
 import type { AppDataStore } from "./backend/store";
 import type { WindowState } from "./backend/window-state";
+import { recordWrite } from "./backend/watcher";
 import type { WorkspaceService } from "./backend/workspace";
 
 export type Handlers = {
@@ -173,7 +174,7 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
     read_directory: ({ path }) => fsOps.readDirectory(path, state),
     read_file: ({ path }) => fsOps.readFile(path),
     write_file: ({ path, content }) => {
-      state.recentWrites.set(path, Date.now());
+      recordWrite(state, path);
       const result = fsOps.writeFile(path, content);
       state.updateIndexModifiedAt(path, result.modified_at);
       ctx.emit("sidebar:metadata-changed", result);
