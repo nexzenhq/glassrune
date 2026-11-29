@@ -14,7 +14,7 @@
 // The shims keep Tauri's call shapes so the ported components only change
 // their import path. Per-command wrappers live in `./ipc.ts`.
 
-import { Electroview } from "electrobun/view";
+import type { Electroview as ElectroviewClass } from "electrobun/view";
 import type {
   AppRPC,
   BunRequestName,
@@ -42,7 +42,7 @@ function dispatch(name: string, payload: unknown) {
   for (const listener of [...set]) listener({ event: name, id: 0, payload });
 }
 
-function createRpc() {
+function createRpc(Electroview: typeof ElectroviewClass) {
   return Electroview.defineRPC<AppRPC>({
     // Tauri's invoke has no timeout; dialogs and big workspace walks can
     // legitimately take longer than Electrobun's 1s default.
@@ -56,18 +56,25 @@ function createRpc() {
 }
 
 type Rpc = ReturnType<typeof createRpc>;
-let rpc: Rpc | null = null;
+let rpcPromise: Promise<Rpc> | null = null;
 
-/** Lazily attach to the Electrobun host so importing this module in tests or
- *  a plain browser tab doesn't touch `window.__electrobun`. */
-function getRpc(): Rpc {
-  if (rpc) return rpc;
+/** Lazily attach to the Electrobun host. `electrobun/view` reads
+ *  `window.__electrobun*` at import time, so it is imported on first use:
+ *  importing this module in tests or a plain browser tab stays side-effect
+ *  free. */
+function getRpc(): Promise<Rpc> {
+  if (rpcPromise) return rpcPromise;
   if (typeof window === "undefined" || !("__electrobun" in window)) {
-    throw new Error("Electrobun bridge unavailable (not running inside Glassrune)");
+    return Promise.reject(
+      new Error("Electrobun bridge unavailable (not running inside Glassrune)"),
+    );
   }
-  rpc = createRpc();
-  new Electroview({ rpc });
-  return rpc;
+  rpcPromise = import("electrobun/view").then(({ Electroview }) => {
+    const rpc = createRpc(Electroview);
+    new Electroview({ rpc });
+    return rpc;
+  });
+  return rpcPromise;
 }
 
 // -- @tauri-apps/api/core --
@@ -78,15 +85,13 @@ export function invoke<K extends BunRequestName>(
     ? [params?: BunRequestParams<K>]
     : [params: BunRequestParams<K>]
 ): Promise<BunRequestResponse<K>> {
-  try {
-    const request = getRpc().request as unknown as (
+  return getRpc().then((rpc) => {
+    const request = rpc.request as unknown as (
       method: string,
       params: unknown,
     ) => Promise<BunRequestResponse<K>>;
     return request(command, args[0] ?? {});
-  } catch (error) {
-    return Promise.reject(error);
-  }
+  });
 }
 
 /** Map an absolute path to a URL the webview can load.
@@ -112,11 +117,9 @@ export function listen<T = WebviewMessages[WebviewMessageName]>(
   event: WebviewMessageName | (string & {}),
   handler: (event: Event<T>) => void,
 ): Promise<UnlistenFn> {
-  try {
-    getRpc();
-  } catch {
-    // No host: listeners never fire, but subscribing must not throw.
-  }
+  // Attach early so host events aren't missed. Without a host the listener
+  // simply never fires; subscribing must not throw.
+  getRpc().catch(() => {});
   const listener = handler as Listener;
   let set = listeners.get(event);
   if (!set) {
@@ -134,7 +137,7 @@ export function listen<T = WebviewMessages[WebviewMessageName]>(
 /** Tell Bun the first render is done so it can show the hidden window
  *  (replaces `getCurrentWindow().show()`). */
 export async function notifyReady(): Promise<void> {
-  getRpc().send.ready();
+  (await getRpc()).send.ready();
 }
 
 export function closeCurrentWindow(): Promise<void> {

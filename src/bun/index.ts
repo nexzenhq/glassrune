@@ -161,7 +161,7 @@ const rpc = BrowserView.defineRPC<AppRPC>({
   handlers: {
     requests: handlers,
     messages: {
-      ready: () => showMainWindow(),
+      ready: () => showMainWindow("ready"),
     },
   },
 });
@@ -203,13 +203,14 @@ const mainWindow = new BrowserWindow({
 mainWindow.center();
 
 let shown = false;
-function showMainWindow() {
+function showMainWindow(reason: "ready" | "fallback") {
   if (shown) return;
   shown = true;
+  console.log(`Showing main window (${reason})`);
   mainWindow.show();
-  mainWindow.focus();
+  mainWindow.activate();
 }
-setTimeout(showMainWindow, SHOW_FALLBACK_MS);
+setTimeout(() => showMainWindow("fallback"), SHOW_FALLBACK_MS);
 
 // Electrobun has no minWidth/minHeight window option, so snap back on
 // resize. TODO: replace with a native min size (NSWindow.contentMinSize via

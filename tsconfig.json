@@ -177,11 +177,7 @@
 			]
 		}
 	},
-	"include": [
-		"src",
-		"shared",
-		"tests"
-	],
+	"include": ["src", "shared"],
 	"exclude": [
 		"node_modules",
 		"dist",
