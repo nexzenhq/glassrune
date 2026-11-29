@@ -156,7 +156,9 @@ describe("applyBatch", () => {
     writeFileSync(join(root, "old.md"), "# changed");
     await applyBatch(state, root, epoch, [join(root, "old.md")], rec.events);
     expect(rec.files.at(-1)).toMatchObject({ path: join(root, "old.md"), kind: "modified" });
-    expect(rec.dirs.length).toBe(dirCount); // plain modify: no sidebar refresh
+    // A plain modify still refreshes the parent (titles and mtime order).
+    expect(rec.dirs.length).toBe(dirCount + 1);
+    expect(rec.dirs.at(-1)).toMatchObject({ path: root, kind: "modified" });
 
     rmSync(join(root, "new.md"));
     await applyBatch(state, root, epoch, [join(root, "new.md")], rec.events);

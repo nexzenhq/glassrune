@@ -141,16 +141,14 @@ export async function applyBatch(
         : "created";
 
     // Index maintenance from ground truth.
-    let membershipChanged = !exists || kind === "created";
     if (isMd && exists) {
       const modifiedAt = modifiedTime(path);
       if (indexed) {
         state.updateIndexModifiedAt(path, modifiedAt);
       } else {
-        membershipChanged =
-          mergeIntoIndex(state, root, [
-            { path, relativePath: "", name: basename(path), modifiedAt },
-          ]) || membershipChanged;
+        mergeIntoIndex(state, root, [
+          { path, relativePath: "", name: basename(path), modifiedAt },
+        ]);
       }
     } else if (isDir && exists) {
       const found = await indexWorkspace(path, { cancelled: false });
@@ -175,11 +173,9 @@ export async function applyBatch(
     log("emit fs:file-changed", kind, path);
     events.fileChanged(payload);
 
-    // Refresh the parent listing when membership may have changed (new,
-    // removed or renamed files, and any non-Markdown file).
-    if (membershipChanged || !isMd) {
-      events.directoryChanged({ path: dirname(path), kind: "modified", workspace });
-    }
+    // Always refresh the parent listing: besides membership changes, an
+    // external edit can change a cached sidebar title or modified-time order.
+    events.directoryChanged({ path: dirname(path), kind: "modified", workspace });
   }
 
   if (rebuildIgnore) {
