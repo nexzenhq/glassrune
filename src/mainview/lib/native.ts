@@ -85,21 +85,32 @@ export function invoke<K extends BunRequestName>(
     ? [params?: BunRequestParams<K>]
     : [params: BunRequestParams<K>]
 ): Promise<BunRequestResponse<K>> {
-  return getRpc().then((rpc) => {
-    const request = rpc.request as unknown as (
-      method: string,
-      params: unknown,
-    ) => Promise<BunRequestResponse<K>>;
-    return request(command, args[0] ?? {});
-  });
+  return getRpc()
+    .then((rpc) => {
+      const request = rpc.request as unknown as (
+        method: string,
+        params: unknown,
+      ) => Promise<BunRequestResponse<K>>;
+      return request(command, args[0] ?? {});
+    })
+    .catch((error: unknown) => {
+      // Tauri rejected with the serialized AppError, a plain string
+      // ("Not found: /x"); keep that shape for the ported call sites.
+      throw error instanceof Error ? error.message : error;
+    });
 }
 
-/** Map an absolute path to a URL the webview can load.
- *  TODO(phase 3): Electrobun has no equivalent of Tauri's asset protocol;
- *  `file://` is blocked from `views://` pages, so local images won't load
- *  until the Bun side serves them (custom scheme or loopback server). */
+/** Loopback asset server base, passed by Bun in the page URL
+ *  (`?assetBase=`), standing in for Tauri's asset protocol. */
+const assetBase =
+  typeof location === "undefined"
+    ? null
+    : new URLSearchParams(location.search).get("assetBase");
+
+/** Map an absolute path to a URL the webview can load. */
 export function convertFileSrc(path: string): string {
-  return `file://${encodeURI(path)}`;
+  if (!assetBase) return `file://${encodeURI(path)}`;
+  return `${assetBase}/${encodeURIComponent(path)}`;
 }
 
 // -- @tauri-apps/api/event --
