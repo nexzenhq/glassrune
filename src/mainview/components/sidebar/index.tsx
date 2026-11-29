@@ -26,8 +26,7 @@ function SidebarSurface() {
       <div className="flex h-full flex-col overflow-hidden">
         <div
           data-sidebar-surface-top
-          data-tauri-drag-region
-          className="shrink-0"
+          className="electrobun-webkit-app-region-drag shrink-0"
           style={{
             height: "calc(var(--chrome-control-height) + var(--chrome-control-padding) * 2)",
           }}

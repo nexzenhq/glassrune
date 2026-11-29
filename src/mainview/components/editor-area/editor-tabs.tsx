@@ -153,14 +153,13 @@ export function EditorTabs() {
 
   return (
     <div
-      data-tauri-drag-region
-      className="group/tabs flex min-w-0 items-center gap-3"
+      className="electrobun-webkit-app-region-drag group/tabs flex min-w-0 items-center gap-3"
       style={{
         height: "calc(var(--chrome-control-height) + var(--chrome-control-padding) * 2)",
         paddingBlock: "var(--chrome-control-padding)",
       }}
     >
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="electrobun-webkit-app-region-no-drag flex shrink-0 items-center gap-0.5">
         <button
           type="button"
           onMouseDown={(event) => event.preventDefault()}
@@ -185,19 +184,18 @@ export function EditorTabs() {
         </button>
       </div>
 
-      <div data-tauri-drag-region className="relative flex min-w-0 flex-1 items-center">
+      <div className="relative flex min-w-0 flex-1 items-center">
         <ScrollFade
           axis="horizontal"
           data-tab-strip
-          data-tauri-drag-region
           className="flex min-w-0 items-center overflow-x-auto scrollbar-none"
         >
-          <div data-tauri-drag-region className="flex min-w-max items-center gap-1">
+          <div className="flex min-w-max items-center gap-1">
             {tabs.map((tab) => {
               const isActive = tab.id === activeTabId;
 
               return (
-                <div key={tab.id} data-tab-id={tab.id} className="flex items-center">
+                <div key={tab.id} data-tab-id={tab.id} className="electrobun-webkit-app-region-no-drag flex items-center">
                   <EditorTabButton
                     tab={tab}
                     isActive={isActive}
@@ -213,7 +211,7 @@ export function EditorTabs() {
         <button
           type="button"
           onClick={openNewTab}
-          className="ml-1 flex h-[var(--chrome-control-height)] w-9 shrink-0 items-center justify-center rounded-lg text-base text-[var(--text-icon-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text-secondary)]"
+          className="electrobun-webkit-app-region-no-drag ml-1 flex h-[var(--chrome-control-height)] w-9 shrink-0 items-center justify-center rounded-lg text-base text-[var(--text-icon-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text-secondary)]"
           title="New tab"
           aria-label="New tab"
         >
