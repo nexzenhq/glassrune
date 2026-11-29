@@ -188,6 +188,53 @@ export async function applyBatch(
   }
 }
 
+/** Writer's `start_file_watcher`: a standalone (compact mode) window watches
+ *  its file's *parent directory* non-recursively, because atomic temp+rename
+ *  saves replace the inode and a watch on the file itself would die with it.
+ *  Only events for the watched file are forwarded; no index, no ignore
+ *  matching, no directory fan-out. */
+export function startFileWatcher(
+  state: WindowState,
+  file: string,
+  epoch: number,
+  events: Pick<WatcherEvents, "fileChanged">,
+): Disposable {
+  const name = basename(file);
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let fsWatcher: FSWatcher | null = null;
+
+  const flush = () => {
+    timer = null;
+    if (state.workspaceEpoch !== epoch || state.standaloneFile !== file) return;
+    if (isSelfWrite(state, file)) {
+      log("self-write suppressed (standalone)", file);
+      return;
+    }
+    const exists = statOrNull(file) !== null;
+    const kind: FileChangeEvent["kind"] = exists ? "modified" : "deleted";
+    log("emit fs:file-changed (standalone)", kind, file);
+    events.fileChanged({ path: file, kind, workspace: null });
+  };
+
+  try {
+    fsWatcher = watch(dirname(file), (_type, filename) => {
+      if (filename?.toString() !== name) return;
+      timer ??= setTimeout(flush, DEBOUNCE_MS);
+    });
+    fsWatcher.on("error", (error) => console.error("Failed to watch file:", error));
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : String(error));
+  }
+
+  return {
+    dispose() {
+      if (timer) clearTimeout(timer);
+      fsWatcher?.close();
+      fsWatcher = null;
+    },
+  };
+}
+
 /** Recursive watcher on `root`, debounced to one batch per DEBOUNCE_MS. */
 export function startWorkspaceWatcher(
   state: WindowState,

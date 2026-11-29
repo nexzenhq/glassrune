@@ -6,12 +6,14 @@ import { existsSync } from "node:fs";
 import type { ApplicationMenuItemConfig } from "electrobun/main";
 import type {
   BunRequestName,
+  CliInstallStatus,
   BunRequestParams,
   BunRequestResponse,
   NativeMenuItem,
   WebviewMessages,
 } from "../shared/rpc";
 import { fromJson, mapToObject, toJson } from "./backend/config";
+import { InstallError } from "./backend/cli-install";
 import { AppError, toAppError } from "./backend/errors";
 import * as fsOps from "./backend/fs-ops";
 import { saveClipboardImage } from "./backend/images";
@@ -45,19 +47,35 @@ export interface NativeBridge {
   closeWindow(): void;
 }
 
+/** App-level operations that reach across windows (src/bun/index.ts). */
+export interface AppBridge {
+  openWorkspaceWindow(path: string, file: string | null): void;
+  openStandaloneWindow(path: string): void;
+  cliStatus(): CliInstallStatus;
+  installCli(): Promise<CliInstallStatus>;
+  uninstallCli(): Promise<CliInstallStatus>;
+  listSystemFonts(): string[];
+  /** Recents changed: rebuild the Dock menu. */
+  recentWorkspacesChanged(): void;
+}
+
 export interface HandlerContext {
   store: AppDataStore;
   workspace: WorkspaceService;
   native: NativeBridge;
+  app: AppBridge;
   emit<K extends keyof WebviewMessages>(name: K, payload: WebviewMessages[K]): void;
 }
 
-function notImplemented(command: string): never {
-  throw new Error(`NotImplemented: ${command}`);
-}
-
-function stub<K extends BunRequestName>(command: K): Handlers[K] {
-  return () => notImplemented(command);
+/** Writer's CLI commands rejected with `InstallError`'s Display text, not an
+ *  AppError. */
+async function cliCommand(run: () => Promise<CliInstallStatus>): Promise<CliInstallStatus> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof InstallError) throw error;
+    throw new InstallError(error instanceof Error ? error.message : String(error));
+  }
 }
 
 function toElectrobunMenu(items: NativeMenuItem[]): ApplicationMenuItemConfig[] {
@@ -94,7 +112,7 @@ function requireWorkspace(state: WindowState) {
 }
 
 export function createHandlers(state: WindowState, ctx: HandlerContext): Handlers {
-  const { store, workspace, native } = ctx;
+  const { store, workspace, native, app } = ctx;
   const settings = state.settings;
 
   const handlers: Handlers = {
@@ -109,9 +127,9 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
     remove_recent_file: ({ path }) => store.removeRecentFile(path),
     get_recent_files_global: ({ limit }) => store.getRecentFilesGlobal(limit),
 
-    cli_status: stub("cli_status"),
-    install_cli: stub("install_cli"),
-    uninstall_cli: stub("uninstall_cli"),
+    cli_status: () => app.cliStatus(),
+    install_cli: () => cliCommand(() => app.installCli()),
+    uninstall_cli: () => cliCommand(() => app.uninstallCli()),
 
     save_clipboard_image: ({ markdownFilePath, imageData, format }) =>
       saveClipboardImage(markdownFilePath, imageData, format),
@@ -122,16 +140,19 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
     open_workspace: ({ path }) => workspace.prepare(state, path),
     restore_workspace: ({ path }) => workspace.restoreBundle(state, path),
     get_recent_workspaces: () => store.recentWorkspacesOrEmpty(),
-    remove_recent_workspace: ({ path }) => store.removeRecentWorkspace(path),
+    remove_recent_workspace: ({ path }) => {
+      store.removeRecentWorkspace(path);
+      app.recentWorkspacesChanged();
+    },
     take_pending_open: () => state.popPendingOpen(),
-    open_workspace_in_new_window: stub("open_workspace_in_new_window"),
-    open_file_in_standalone_window: stub("open_file_in_standalone_window"),
-    watch_standalone_file: stub("watch_standalone_file"),
+    open_workspace_in_new_window: ({ path, file }) => app.openWorkspaceWindow(path, file),
+    open_file_in_standalone_window: ({ path }) => app.openStandaloneWindow(path),
+    watch_standalone_file: ({ path }) => workspace.watchStandaloneFile(state, path),
     save_session: ({ workspaceRoot, tabs, activeIndex }) =>
       store.saveSession(workspaceRoot, tabs, activeIndex),
     load_session: ({ workspaceRoot }) => store.loadSession(workspaceRoot),
 
-    list_system_fonts: stub("list_system_fonts"),
+    list_system_fonts: () => app.listSystemFonts(),
 
     get_settings: () => mapToObject(settings.merged()),
     get_setting: ({ key }) => toJson(settings.get(key)),
@@ -235,7 +256,7 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
       try {
         return await run(params);
       } catch (error) {
-        if (error instanceof Error && error.message.startsWith("NotImplemented:")) throw error;
+        if (error instanceof InstallError) throw error;
         throw toAppError(error);
       }
     };

@@ -19,7 +19,7 @@ export interface CancelToken {
 }
 
 /** Anything workspace-owned that must be released on close/switch (the
- *  file watcher, in phase 4). */
+ *  file watcher). */
 export interface Disposable {
   dispose(): void;
 }
@@ -104,6 +104,14 @@ export class WindowState {
     this.startupOpen = payload;
   }
 
+  /** Seed the startup slot only while `get_startup_state` hasn't read it
+   *  and nothing else claimed it (Writer's `try_set_startup_open`). */
+  trySetStartupOpen(payload: PendingOpenPayload): boolean {
+    if (this.startupOpenTaken || this.startupOpen !== null) return false;
+    this.startupOpen = payload;
+    return true;
+  }
+
   takeStartupOpen(): PendingOpenPayload | null {
     const payload = this.startupOpen;
     this.startupOpen = null;
@@ -151,6 +159,14 @@ export class WindowState {
       this.fileIndexRevision++;
       this.invalidateRecentFilesCache();
     }
+  }
+
+  /** Window teardown: stop the watcher and any index walk. */
+  dispose() {
+    this.cancelIndex.cancelled = true;
+    this.workspaceEpoch++;
+    this.watcher?.dispose();
+    this.watcher = null;
   }
 
   hasPendingWorkspace(path: string): boolean {

@@ -19,7 +19,7 @@ import { readDirectory, readFile } from "./fs-ops";
 import { WorkspaceIgnore } from "./ignore";
 import { indexWorkspace } from "./indexer";
 import { activeSessionPath, type AppDataStore } from "./store";
-import type { WindowState } from "./window-state";
+import type { Disposable, WindowState } from "./window-state";
 
 export const RESTORE_WORKSPACE_KEY = "window.restore-workspace";
 const DEFAULT_TERMINAL_SETTING_KEY = "workspace.default-terminal";
@@ -30,8 +30,18 @@ export interface WorkspaceEvents {
 }
 
 export interface WorkspaceHooks {
-  /** Called when a workspace becomes current (starts the watcher, phase 4). */
+  /** Called when a workspace becomes current (starts the watcher). */
   onWorkspaceOpened?(state: WindowState, root: string, epoch: number): void;
+  /** Start the single-file watcher for a standalone window. */
+  startFileWatcher?(state: WindowState, file: string, epoch: number): Disposable;
+}
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
 }
 
 function isDir(path: string): boolean {
@@ -111,6 +121,28 @@ export class WorkspaceService {
     return { workspace, entries, recent_workspaces, session, active_file, open_file: null };
   }
 
+  /** Writer's `watch_standalone_file_impl`: point this window's watcher at a
+   *  single file. Bumps the epoch so any previous watcher goes stale. */
+  watchStandaloneFile(state: WindowState, path: string) {
+    if (!isFile(path)) throw AppError.notFound(path);
+    let file: string;
+    try {
+      file = realpathSync(path);
+    } catch (error) {
+      throw AppError.io(error instanceof Error ? error.message : String(error));
+    }
+    const epoch = state.beginStandaloneFile(file);
+    let watcher: Disposable | undefined;
+    try {
+      watcher = this.hooks.startFileWatcher?.(state, file, epoch);
+    } catch (error) {
+      throw AppError.io(error instanceof Error ? error.message : String(error));
+    }
+    if (!watcher) return;
+    if (state.workspaceEpoch === epoch) state.watcher = watcher;
+    else watcher.dispose();
+  }
+
   close(state: WindowState, root: string) {
     if (!state.clearWorkspaceIfCurrent(root)) {
       throw AppError.invalidPath("Workspace changed before it could be closed");
@@ -124,8 +156,28 @@ export class WorkspaceService {
     const recent_workspaces = this.store.recentWorkspacesOrEmpty();
     const startupOpen = state.takeStartupOpen();
 
-    // Standalone file opens are wired in phase 5 (windows); until then a
-    // file-only payload falls through to the welcome screen.
+    // Standalone file open (CLI / Finder / drop of a Markdown file): no
+    // workspace is prepared at all. Prefetch the file so the compact editor
+    // mounts loaded, and start the single-file watcher.
+    if (startupOpen && startupOpen.workspace === null && startupOpen.file !== null) {
+      const file = startupOpen.file;
+      let standalone_file = null;
+      try {
+        standalone_file = readFile(file);
+      } catch (error) {
+        // File vanished between the open event and startup: welcome screen.
+        console.error(`failed to read standalone startup file ${file}:`, error);
+      }
+      if (standalone_file) {
+        try {
+          this.watchStandaloneFile(state, file);
+        } catch (error) {
+          console.error("failed to start standalone file watcher:", error);
+        }
+      }
+      return { settings, recent_workspaces, restore_bundle: null, standalone_file };
+    }
+
     const restoreTarget = startupOpen
       ? startupOpen.workspace
       : restoreEnabled && recent_workspaces[0] && isDir(recent_workspaces[0])
