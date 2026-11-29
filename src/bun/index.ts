@@ -43,6 +43,22 @@ const defaultSettings: Record<string, unknown> = Object.fromEntries(
   (settingsSchema.settings as SettingDef[]).map((def) => [def.key, def.default]),
 );
 
+// Global settings layer, in memory only. Mirrors config.rs (defaults <-
+// global overrides) so the frontend's optimistic writes stick for the
+// session. TODO(phase 3): persist to the app data dir and add the
+// per-workspace layer.
+const globalSettings: Record<string, unknown> = {};
+
+function mergedSettings(): Record<string, unknown> {
+  return { ...defaultSettings, ...globalSettings };
+}
+
+function assertGlobalScope(scope: string) {
+  // Writer errors the same way when no workspace config path exists, and no
+  // workspace can be open until phase 3.
+  if (scope === "workspace") throw new Error("no workspace config path");
+}
+
 // -- Request handlers --
 
 type Handlers = {
@@ -85,15 +101,24 @@ const handlers: Handlers = {
   telemetry_mark_prompted: () => {},
   telemetry_report_declined: () => {},
 
-  // Defaults only until phase 3 brings the settings store and recents.
+  // No recents or restore until phase 3.
   get_startup_state: (): StartupState => ({
-    settings: { ...defaultSettings },
+    settings: mergedSettings(),
     recent_workspaces: [],
     restore_bundle: null,
     standalone_file: null,
   }),
-  get_settings: () => ({ ...defaultSettings }),
-  get_setting: ({ key }) => defaultSettings[key] ?? null,
+  get_settings: () => mergedSettings(),
+  get_setting: ({ key }) => mergedSettings()[key] ?? null,
+  set_setting: ({ key, value, scope }) => {
+    assertGlobalScope(scope);
+    globalSettings[key] = value;
+    return value;
+  },
+  reset_setting: ({ key, scope }) => {
+    assertGlobalScope(scope);
+    delete globalSettings[key];
+  },
 
   record_recent_file: stub("record_recent_file"),
   remove_recent_file: stub("remove_recent_file"),
@@ -116,8 +141,6 @@ const handlers: Handlers = {
   save_session: stub("save_session"),
   load_session: stub("load_session"),
   list_system_fonts: stub("list_system_fonts"),
-  set_setting: stub("set_setting"),
-  reset_setting: stub("reset_setting"),
   index_workspace: stub("index_workspace"),
   fuzzy_search: stub("fuzzy_search"),
   find_file_by_name: stub("find_file_by_name"),
