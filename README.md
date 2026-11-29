@@ -1,58 +1,37 @@
-# React + Tailwind + Vite Electrobun Template
+# Glassrune
 
-A fast Electrobun desktop app template with React, Tailwind CSS, and Vite for hot module replacement (HMR).
+A macOS markdown editor built on [Electrobun](https://docs.electrobun.dev) (Bun + the system WKWebView), React 19 and CodeMirror 6.
 
-## Getting Started
+Glassrune is a GPL-3.0 port of [Writer Computer](https://github.com/joelbqz/writer-computer) by joelbqz, moving it from Tauri/Rust to Electrobun/Bun. See [NOTICE](./NOTICE) for credit and the list of changes.
+
+> Status: early port. The UI boots; most backend commands are still stubs.
+
+## Requirements
+
+- macOS 14+
+- [Bun](https://bun.sh)
+- [Hutch](https://github.com/blackboardsh/electrobun) (Electrobun's build CLI)
+
+## Run
 
 ```bash
-# Install dependencies
-hutch run install
-
-# Development without HMR (uses bundled assets)
-hutch run dev
-
-# Development with HMR (recommended)
-hutch run dev:hmr
-
-# Build for production
-hutch run build:canary
+bun install          # install dependencies
+hutch run dev        # build the view and launch the app (watch mode)
+hutch run dev:hmr    # same, with Vite HMR on :5173
+bunx vitest run      # unit tests
+bunx tsc --noEmit    # typecheck
 ```
 
-## How HMR Works
-
-When you run `hutch run dev:hmr`:
-
-1. **Vite dev server** starts on `http://localhost:5173` with HMR enabled
-2. **Electrobun** starts and detects the running Vite server
-3. The app loads from the Vite dev server instead of bundled assets
-4. Changes to React components update instantly without full page reload
-
-When you run `hutch run dev` (without HMR):
-
-1. Electrobun starts and loads from `views://mainview/index.html`
-2. Vite rebuilds the bundled assets before Electrobun starts
-
-## Project Structure
+## Layout
 
 ```
-├── src/
-│   ├── bun/
-│   │   └── index.ts        # Main process (Electrobun/Bun)
-│   └── mainview/
-│       ├── App.tsx         # React app component
-│       ├── main.tsx        # React entry point
-│       ├── index.html      # HTML template
-│       └── index.css       # Tailwind CSS
-├── electrobun.config.ts    # Electrobun configuration
-├── vite.config.ts          # Vite configuration
-├── tailwind.config.js      # Tailwind configuration
-└── package.json
+src/bun/       Bun main process (window, RPC handlers)
+src/mainview/  React frontend (ported from Writer)
+src/shared/    RPC schema shared by both sides
+shared/        Themes, settings schema, contracts
+tests/         Unit tests (vitest)
 ```
 
-## Customizing
+## License
 
-- **React components**: Edit files in `src/mainview/`
-- **Tailwind theme**: Edit `tailwind.config.js`
-- **Vite settings**: Edit `vite.config.ts`
-- **Window settings**: Edit `src/bun/index.ts`
-- **App metadata**: Edit `electrobun.config.ts`
+GPL-3.0. See [LICENSE](./LICENSE).

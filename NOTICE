@@ -1,0 +1,23 @@
+Glassrune
+Copyright (C) 2026 ardzero
+
+Glassrune is a modified port of Writer Computer, a macOS markdown editor
+created by joelbqz.
+
+  Upstream:        https://github.com/joelbqz/writer-computer
+  Based on commit: 79b744c
+
+Writer Computer is licensed under the GNU General Public License v3.0.
+Glassrune is a derivative work and is distributed under the same license
+(see LICENSE).
+
+Changes from upstream include, but are not limited to:
+  - Replacing the Tauri v2 / Rust backend with an Electrobun / Bun backend.
+  - Replacing Tauri plugin and IPC calls with a typed Electrobun RPC layer.
+  - Removing telemetry.
+  - Renaming and rebranding the application.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+more details.
