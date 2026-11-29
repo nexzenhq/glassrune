@@ -329,3 +329,22 @@ describe("indexer", () => {
     expect(await findFileByName(dir3, "hidden.png")).toBeNull();
   });
 });
+
+describe("global git excludes", () => {
+  test("core.excludesFile from ~/.gitconfig is honoured (tilde-expanded)", async () => {
+    const home = tmp();
+    const previous = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = x\n[core]\n\texcludesFile = ~/.gitignore_global\n");
+      writeFileSync(join(home, ".gitignore_global"), "secret.md\n");
+      const dir = tmp();
+      mkdirSync(join(dir, ".git"));
+      writeFileSync(join(dir, "secret.md"), "# s");
+      writeFileSync(join(dir, "public.md"), "# p");
+      expect((await indexWorkspace(dir, { cancelled: false })).map((f) => f.name)).toEqual(["public.md"]);
+    } finally {
+      process.env.HOME = previous;
+    }
+  });
+});

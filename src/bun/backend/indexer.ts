@@ -7,7 +7,7 @@
 // file honoured only inside a git repository (`require_git`), including
 // `.gitignore` files in parent directories up to the repository root.
 
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
@@ -32,9 +32,44 @@ function findRepoRoot(start: string): string | null {
   }
 }
 
-function globalExcludesFile(): string {
+function xdgConfigHome(): string {
   const xdg = process.env.XDG_CONFIG_HOME;
-  return join(xdg && xdg !== "" ? xdg : join(homedir(), ".config"), "git", "ignore");
+  return xdg && xdg !== "" ? xdg : join(homedir(), ".config");
+}
+
+/** `core.excludesFile` from a git config file, tilde-expanded. */
+function excludesFileFrom(configPath: string): string | null {
+  let text: string;
+  try {
+    text = readFileSync(configPath, "utf8");
+  } catch {
+    return null;
+  }
+  let inCore = false;
+  let found: string | null = null;
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/[#;].*$/, "").trim();
+    const section = line.match(/^\[\s*([^\]\s]+)[^\]]*\]$/);
+    if (section) {
+      inCore = section[1].toLowerCase() === "core";
+      continue;
+    }
+    const kv = inCore ? line.match(/^excludesfile\s*=\s*(.*)$/i) : null;
+    if (kv) found = kv[1].trim().replace(/^"(.*)"$/, "$1");
+  }
+  if (!found) return null;
+  return found.startsWith("~/") ? join(homedir(), found.slice(2)) : found;
+}
+
+/** Git's global excludes file: `core.excludesFile` from ~/.gitconfig, then
+ *  $XDG_CONFIG_HOME/git/config (git reads ~/.gitconfig last, so it wins),
+ *  else the default $XDG_CONFIG_HOME/git/ignore. */
+export function globalExcludesFile(): string {
+  return (
+    excludesFileFrom(join(homedir(), ".gitconfig")) ??
+    excludesFileFrom(join(xdgConfigHome(), "git", "config")) ??
+    join(xdgConfigHome(), "git", "ignore")
+  );
 }
 
 function matchersFor(dir: string, inRepo: boolean): Scoped[] {
