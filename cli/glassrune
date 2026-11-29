@@ -1,0 +1,95 @@
+#!/bin/sh
+# The `glassrune` shell launcher. Port of Writer's `writer_cli.rs`.
+#
+# Installed as a symlink (/usr/local/bin/glassrune) to this script inside
+# Glassrune.app/Contents/Resources/app/cli/, so it finds its own bundle by
+# resolving the link. Exit codes: 0 success, 2 usage, 3 runtime.
+
+USAGE="Usage: glassrune [PATH]
+
+Open a folder or markdown file in the Glassrune desktop app.
+
+Arguments:
+  PATH              Directory or .md/.markdown file to open. If omitted,
+                    Glassrune launches with no target.
+
+Options:
+  -h, --help        Print this help and exit.
+  -V, --version     Print version and exit.
+
+Environment:
+  GLASSRUNE_APP_PATH  Override the path to the Glassrune bundle. Useful for
+                      development builds."
+
+script=$(realpath "$0" 2>/dev/null || printf '%s' "$0")
+# <bundle>/Contents/Resources/app/cli/glassrune -> <bundle>
+bundle=$(cd "$(dirname "$script")/../../../.." 2>/dev/null && pwd)
+app=${GLASSRUNE_APP_PATH:-$bundle}
+
+fail_usage() {
+  printf 'glassrune: %s\n\n%s\n' "$1" "$USAGE" >&2
+  exit 2
+}
+
+fail_runtime() {
+  printf 'glassrune: %s\n' "$1" >&2
+  exit 3
+}
+
+target=""
+have_target=0
+for arg in "$@"; do
+  case "$arg" in
+    -h | --help)
+      printf '%s\n' "$USAGE"
+      exit 0
+      ;;
+    -V | --version)
+      plist="$app/Contents/Info.plist"
+      version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$plist" 2>/dev/null ||
+        /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$plist" 2>/dev/null)
+      printf 'glassrune %s\n' "${version:-unknown}"
+      exit 0
+      ;;
+    -*)
+      fail_usage "unknown option: $arg"
+      ;;
+  esac
+  if [ "$have_target" -eq 1 ]; then
+    fail_usage "expected at most one path argument"
+  fi
+  target=$arg
+  have_target=1
+done
+
+if [ "$have_target" -eq 1 ]; then
+  case "$target" in
+    /*) ;;
+    *) target="$PWD/$target" ;;
+  esac
+  if [ ! -e "$target" ]; then
+    fail_runtime "path does not exist: $target"
+  fi
+  if [ -d "$target" ]; then
+    :
+  elif [ -f "$target" ]; then
+    lower=$(printf '%s' "$target" | tr '[:upper:]' '[:lower:]')
+    case "$lower" in
+      *.md | *.markdown) ;;
+      *) fail_runtime "not a directory or markdown file: $target" ;;
+    esac
+  else
+    fail_runtime "not a directory or markdown file: $target"
+  fi
+  target=$(realpath "$target" 2>/dev/null || printf '%s' "$target")
+fi
+
+if [ ! -d "$app" ]; then
+  fail_runtime "Glassrune is not installed. Install it or set GLASSRUNE_APP_PATH."
+fi
+
+if [ "$have_target" -eq 1 ]; then
+  open -a "$app" "$target" || fail_runtime "could not launch Glassrune"
+else
+  open -a "$app" || fail_runtime "could not launch Glassrune"
+fi

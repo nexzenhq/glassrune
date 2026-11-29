@@ -1,5 +1,6 @@
 // Electrobun preBuild hook: compile native/macos/*.m into a universal dylib
-// that src/bun/window-effects.ts loads with bun:ffi.
+// that src/bun/window-effects.ts and src/bun/app-integration.ts load with
+// bun:ffi.
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -25,9 +26,12 @@ const proc = Bun.spawnSync(
     "x86_64",
     "-framework",
     "Cocoa",
+    "-framework",
+    "WebKit",
     "-o",
     out,
     resolve(root, "native/macos/window_effects.m"),
+    resolve(root, "native/macos/app_integration.m"),
   ],
   { stdout: "inherit", stderr: "inherit" },
 );
