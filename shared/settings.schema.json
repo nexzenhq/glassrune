@@ -85,7 +85,7 @@
       "category": "Appearance",
       "type": "enum",
       "options": ["system", "light", "dark"],
-      "default": "system"
+      "default": "dark"
     },
     {
       "key": "appearance.sidebar-width",
@@ -224,7 +224,7 @@
       "min": 0,
       "max": 100,
       "step": 1,
-      "default": 10
+      "default": 34
     },
     {
       "key": "theme.light.contrast",
@@ -235,7 +235,7 @@
       "min": 0,
       "max": 100,
       "step": 1,
-      "default": 20
+      "default": 28
     },
     {
       "key": "theme.dark.preset",
@@ -262,7 +262,7 @@
       "category": "Theme",
       "type": "color",
       "cssVar": "--bg-base",
-      "default": "#111111"
+      "default": "#000000"
     },
     {
       "key": "theme.dark.foreground",
@@ -282,7 +282,7 @@
       "min": 0,
       "max": 100,
       "step": 1,
-      "default": 20
+      "default": 50
     },
     {
       "key": "theme.dark.contrast",
@@ -293,7 +293,7 @@
       "min": 0,
       "max": 100,
       "step": 1,
-      "default": 16
+      "default": 0
     },
     {
       "key": "files.associations",
