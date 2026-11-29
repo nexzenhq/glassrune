@@ -25,6 +25,16 @@ const WINDOW_SIZE = { width: 1200, height: 800 };
 const MIN_SIZE = { width: 800, height: 500 };
 const SHOW_FALLBACK_MS = 3000;
 
+// Traffic lights, absolute (close button's top-left, in points from the
+// window's top-left). Writer's Tauri `trafficLightPosition {x: 20, y: 29}`
+// centers the 14pt buttons on the 56px chrome row (App.css:
+// --chrome-control-height 32 + 2 * --chrome-control-padding 12), the same
+// row the sidebar toggle is centered in: center 28 -> top 28 - 7 = 21.
+// Electrobun's `trafficLightOffset` is relative to the macOS default (9, 9),
+// so the absolute setter is used instead; it is re-applied on resize and
+// fullscreen changes.
+const TRAFFIC_LIGHTS = { x: 20, y: 21 };
+
 // -- Settings defaults (Writer's config.rs::default_settings) --
 
 type SettingDef = { key: string; default: unknown };
@@ -195,12 +205,12 @@ const mainWindow = new BrowserWindow({
   url,
   rpc,
   titleBarStyle: "hiddenInset",
-  trafficLightOffset: { x: 20, y: 29 },
   transparent: true,
   hidden: true,
   frame: { ...WINDOW_SIZE },
 });
 mainWindow.center();
+mainWindow.setWindowButtonPosition(TRAFFIC_LIGHTS.x, TRAFFIC_LIGHTS.y);
 
 let shown = false;
 function showMainWindow(reason: "ready" | "fallback") {
