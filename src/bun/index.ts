@@ -496,6 +496,9 @@ const appBridge: AppBridge = {
   },
   listSystemFonts: () => listSystemFonts(nativeFontFamilies),
   recentWorkspacesChanged: refreshDockMenu,
+  quit: () => {
+    Utils.quit();
+  },
 };
 
 // -- Boot --

@@ -73,8 +73,11 @@ export function useKeyboardShortcuts() {
         return;
       }
 
-      // Cmd+\ — toggle sidebar
-      if (mod && e.key === "\\") {
+      // Cmd+B / Cmd+\: toggle sidebar. Inside the editor, Cmd+B with a
+      // selection is bold: CodeMirror handles it and marks it defaultPrevented.
+      const isSidebarChord =
+        (e.key === "b" || e.key === "B") && !e.shiftKey && !e.altKey && !e.defaultPrevented;
+      if (mod && (isSidebarChord || e.key === "\\")) {
         e.preventDefault();
         if (isCompactFileMode) return;
         toggleSidebar();

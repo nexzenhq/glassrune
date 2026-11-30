@@ -225,6 +225,7 @@ export type AppRPC = {
       opener_open_url: Req<{ url: string }, void>;
       opener_open_path: Req<{ path: string }, void>;
       window_close: Req<NoParams, void>;
+      app_quit: Req<NoParams, void>;
       show_context_menu: Req<{ items: NativeMenuItem[] }, void>;
     };
     messages: {

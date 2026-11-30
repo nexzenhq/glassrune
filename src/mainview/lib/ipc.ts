@@ -1,4 +1,4 @@
-import { closeCurrentWindow, invoke, notifyReady, open as openDialog } from "@/lib/native";
+import { closeCurrentWindow, invoke, notifyReady, open as openDialog, quitApp as quitAppNative } from "@/lib/native";
 import sidebarEntryKinds from "@shared/sidebar-entry-kinds.json";
 import type {
   ImageSaveResult,
@@ -243,6 +243,11 @@ export function showMainWindow(): Promise<void> {
  *  so the main window is hidden rather than destroyed (Writer's `lib.rs`). */
 export function closeWindow(): Promise<void> {
   return closeCurrentWindow();
+}
+
+/** Quit the whole app, skipping hide-on-close. */
+export function quitApp(): Promise<void> {
+  return quitAppNative();
 }
 
 // Image commands

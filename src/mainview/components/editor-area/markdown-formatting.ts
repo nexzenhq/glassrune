@@ -472,8 +472,14 @@ export function chordToAccelerator(chord: string): string {
   return [...modifiers, key.length === 1 ? key.toUpperCase() : key].join("+");
 }
 
+/** Mod-b only bolds a selection. With a bare caret it declines, so the
+ *  keydown falls through to the app shortcut (toggle sidebar). Menus still
+ *  run `toggleBold` directly and keep the word-at-caret behaviour. */
+const boldSelectionOnly: StateCommand = (target) =>
+  target.state.selection.ranges.some((range) => !range.empty) && toggleBold(target);
+
 const formattingKeymap: KeyBinding[] = Object.values(editorCommands).flatMap((c) =>
-  "chord" in c ? [{ key: c.chord, run: c.run }] : [],
+  "chord" in c ? [{ key: c.chord, run: c.run === toggleBold ? boldSelectionOnly : c.run }] : [],
 );
 
 export const markdownFormatting: Extension = Prec.high(keymap.of(formattingKeymap));

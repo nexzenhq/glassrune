@@ -57,6 +57,8 @@ export interface AppBridge {
   listSystemFonts(): string[];
   /** Recents changed: rebuild the Dock menu. */
   recentWorkspacesChanged(): void;
+  /** Quit the app (the webview already ran the quit-shortcut guard). */
+  quit(): void;
 }
 
 export interface HandlerContext {
@@ -246,6 +248,7 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
     opener_open_url: ({ url }) => native.openExternal(url),
     opener_open_path: ({ path }) => native.openPath(path),
     window_close: () => native.closeWindow(),
+    app_quit: () => app.quit(),
     show_context_menu: ({ items }) => native.showContextMenu(toElectrobunMenu(items)),
   };
 

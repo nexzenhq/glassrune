@@ -534,3 +534,45 @@ body.tree-dragging [data-tree-path] {
   font-size: 13px;
   color: var(--text-muted);
 }
+
+/* Quit-shortcut hint (`QuitHoldOverlay`): a floating card shaped as a pill,
+   with an accent sweep that fills over the hold duration. The pill is
+   pointer-transparent so a stray click never lands on it. */
+.quit-hold-pill {
+  border-radius: 9999px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+  animation: quit-hold-in 140ms ease-out;
+}
+
+.quit-hold-progress {
+  width: 100%;
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  transform-origin: left center;
+  animation-name: quit-hold-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+@keyframes quit-hold-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes quit-hold-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* The fill is the hold's only progress cue, so it keeps running; just skip
+   the entrance motion. */
+@media (prefers-reduced-motion: reduce) {
+  .quit-hold-pill {
+    animation: none;
+  }
+}

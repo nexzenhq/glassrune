@@ -1,0 +1,4 @@
+{
+  "projectColors.mainColor": "#99d98c",
+  "window.title": "${activeEditorShort}${separator}${rootName}${separator}${folderLocation}${separator}${profileName}"
+}

@@ -35,12 +35,16 @@ export default {
 		watchIgnore: ["dist/**", "native/out/**"],
 		mac: {
 			bundleCEF: false,
+			// Rendered from assets/icon/icon.svg by `bun run icon`.
+			icons: "assets/icon/icon.iconset",
 		},
 		linux: {
 			bundleCEF: false,
+			icon: "assets/icon/icon.png",
 		},
 		win: {
 			bundleCEF: false,
+			icon: "assets/icon/icon.png",
 		},
 	},
 } satisfies ElectrobunConfig;

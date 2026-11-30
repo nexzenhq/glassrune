@@ -363,6 +363,16 @@
       "default": true
     },
     {
+      "key": "window.quit-shortcut",
+      "label": "Quit Shortcut",
+      "description": "How Cmd+Q quits. hold: hold for 0.8s or press twice; double-press: press twice within 0.5s; direct: quit at once. Quit from the app menu always quits at once.",
+      "category": "Window",
+      "type": "enum",
+      "options": ["hold", "double-press", "direct"],
+      "scope": "global",
+      "default": "hold"
+    },
+    {
       "key": "search.debounce-ms",
       "label": "Search Debounce",
       "description": "Delay in milliseconds before performing search",

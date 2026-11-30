@@ -155,6 +155,10 @@ export function closeCurrentWindow(): Promise<void> {
   return invoke("window_close");
 }
 
+export function quitApp(): Promise<void> {
+  return invoke("app_quit");
+}
+
 // -- @tauri-apps/plugin-dialog --
 
 export function open(

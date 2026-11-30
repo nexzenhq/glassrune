@@ -56,7 +56,9 @@ function focusOnRevealExtension(isDisposed: () => boolean): Extension {
 const headingWeightHighlight = Prec.highest(
   syntaxHighlighting(
     HighlightStyle.define([
-      { tag: tags.strong, fontWeight: "600" },
+      // 700, not 600: SF semibold is barely distinguishable from regular for
+      // light-on-dark text in a translucent window.
+      { tag: tags.strong, fontWeight: "700" },
       { tag: tags.heading, fontWeight: "600" },
       { tag: tags.heading1, fontWeight: "600" },
       { tag: tags.heading2, fontWeight: "600" },
