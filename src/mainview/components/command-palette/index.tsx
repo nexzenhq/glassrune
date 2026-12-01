@@ -34,6 +34,7 @@ import { useGlobalRecentFiles } from "@/hooks/use-global-recent-files";
 import { openStandaloneFile } from "@/hooks/use-open-drop";
 import { settingsKind } from "@/components/editor-area/page-kinds/settings";
 import { getFileName, getFileStem, getParentDir } from "@/lib/paths";
+import { detectPlatform } from "@/lib/platform";
 import * as tauri from "@/lib/ipc";
 import type { RecentFile } from "@/lib/ipc";
 
@@ -278,6 +279,9 @@ export function CommandPalette() {
       }}
       label="Command Palette"
       shouldFilter={false}
+      // Ctrl+N/P list navigation is a macOS habit; elsewhere those are the
+      // app's own toggle chords.
+      vimBindings={detectPlatform() === "macos"}
       value={selectedValue}
       onValueChange={setSelectedValue}
     >

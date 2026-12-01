@@ -9,10 +9,12 @@ interface UIState {
 
   openCommandPalette: (intent?: CommandPaletteIntent) => void;
   closeCommandPalette: () => void;
+  /** Close the palette if it already shows `intent`, else open or switch to it. */
+  toggleCommandPalette: (intent: CommandPaletteIntent) => void;
   setCommandPaletteSearch: (search: string) => void;
 }
 
-export const useUIStore = create<UIState>((set) => ({
+export const useUIStore = create<UIState>((set, get) => ({
   isCommandPaletteOpen: false,
   commandPaletteIntent: "search",
   commandPaletteSearch: "",
@@ -25,5 +27,11 @@ export const useUIStore = create<UIState>((set) => ({
       commandPaletteIntent: "search",
       commandPaletteSearch: "",
     }),
+  toggleCommandPalette: (intent) => {
+    const { isCommandPaletteOpen, commandPaletteIntent, openCommandPalette, closeCommandPalette } =
+      get();
+    if (isCommandPaletteOpen && commandPaletteIntent === intent) closeCommandPalette();
+    else openCommandPalette(intent);
+  },
   setCommandPaletteSearch: (search: string) => set({ commandPaletteSearch: search }),
 }));

@@ -27,7 +27,7 @@ export function NewTabPage() {
           className="flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
         >
           Search
-          <Shortcut>⌘O</Shortcut>
+          <Shortcut>⌘P</Shortcut>
         </button>
       </div>
     </div>

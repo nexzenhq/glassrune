@@ -842,6 +842,23 @@ describe("ui-store", () => {
     expect(useUIStore.getState().commandPaletteIntent).toBe("search");
   });
 
+  test("toggleCommandPalette closes the same intent and switches between intents", () => {
+    const { toggleCommandPalette, closeCommandPalette } = useUIStore.getState();
+    closeCommandPalette();
+    for (const intent of ["search", "create-file"] as const) {
+      toggleCommandPalette(intent);
+      expect(useUIStore.getState().isCommandPaletteOpen).toBe(true);
+      expect(useUIStore.getState().commandPaletteIntent).toBe(intent);
+      toggleCommandPalette(intent);
+      expect(useUIStore.getState().isCommandPaletteOpen).toBe(false);
+    }
+    toggleCommandPalette("search");
+    toggleCommandPalette("create-file");
+    expect(useUIStore.getState().isCommandPaletteOpen).toBe(true);
+    expect(useUIStore.getState().commandPaletteIntent).toBe("create-file");
+    closeCommandPalette();
+  });
+
   test("closeCommandPalette resets commandPaletteSearch", () => {
     useUIStore.getState().setCommandPaletteSearch("hello");
     expect(useUIStore.getState().commandPaletteSearch).toBe("hello");

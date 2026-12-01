@@ -22,7 +22,7 @@ export function useKeyboardShortcuts() {
       const mod = e.metaKey || e.ctrlKey;
 
       // Read current state at event time
-      const { openCommandPalette } = useUIStore.getState();
+      const { isCommandPaletteOpen, toggleCommandPalette } = useUIStore.getState();
       const { root, chromeMode } = useWorkspaceStore.getState();
       const {
         tabs,
@@ -49,10 +49,14 @@ export function useKeyboardShortcuts() {
         return;
       }
 
-      // Cmd+P / Cmd+Shift+P — unified search (files + commands)
+      // Cmd+P / Cmd+Shift+P: toggle unified search (files + commands).
+      // defaultPrevented: the palette's own Ctrl+P/N list navigation ran.
+      // Auto-repeat is swallowed so holding the chord does not flicker.
       if (mod && (e.key === "p" || e.key === "P")) {
+        if (e.defaultPrevented) return;
         e.preventDefault();
-        if (e.shiftKey || root) openCommandPalette("search");
+        if (e.repeat) return;
+        if (e.shiftKey || root || isCommandPaletteOpen) toggleCommandPalette("search");
         return;
       }
 
@@ -84,17 +88,12 @@ export function useKeyboardShortcuts() {
         return;
       }
 
-      // Cmd+N — create new note
+      // Cmd+N: toggle the create-note palette
       if (mod && e.key === "n") {
+        if (e.defaultPrevented) return;
         e.preventDefault();
-        if (root) openCommandPalette("create-file");
-        return;
-      }
-
-      // Cmd+O — go to file
-      if (mod && e.key === "o") {
-        e.preventDefault();
-        if (root) openCommandPalette("search");
+        if (e.repeat) return;
+        if (root || isCommandPaletteOpen) toggleCommandPalette("create-file");
         return;
       }
 
