@@ -29,6 +29,10 @@ const symbols = {
     args: [FFIType.ptr, FFIType.bool],
     returns: FFIType.void,
   },
+  glassrune_title_bar_double_click: {
+    args: [FFIType.ptr],
+    returns: FFIType.void,
+  },
 } as const;
 
 type Lib = ReturnType<typeof dlopen<typeof symbols>>["symbols"];
@@ -77,3 +81,8 @@ export function setHasShadow(win: BrowserWindow, hasShadow: boolean) {
   withPtr(win, (native, ptr) => native.glassrune_set_has_shadow(ptr, hasShadow));
 }
 
+/** Title-bar double-click on a webview drag region: zoom, minimize or
+ *  nothing, per the user's macOS setting. */
+export function titleBarDoubleClick(win: BrowserWindow) {
+  withPtr(win, (native, ptr) => native.glassrune_title_bar_double_click(ptr));
+}

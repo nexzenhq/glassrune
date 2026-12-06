@@ -231,6 +231,8 @@ export type AppRPC = {
     messages: {
       /** The webview finished its first render; show the (hidden) window. */
       ready: undefined;
+      /** Double-click on a drag region (zoom / minimize per macOS setting). */
+      title_bar_double_click: undefined;
     };
   }>;
   webview: RPCSchema<{

@@ -151,6 +151,20 @@ export async function notifyReady(): Promise<void> {
   (await getRpc()).send.ready();
 }
 
+/** Electrobun drag regions only start a window move on mousedown, so the
+ *  title-bar double-click (zoom / minimize) is forwarded to Bun. Uses the
+ *  second mousedown's click count because the native move can swallow the
+ *  mouseup that a `dblclick` event needs. */
+export function installTitleBarDoubleClick(): void {
+  document.addEventListener("mousedown", (event) => {
+    if (event.button !== 0 || event.detail !== 2) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target?.closest(".electrobun-webkit-app-region-drag")) return;
+    if (target.closest(".electrobun-webkit-app-region-no-drag")) return;
+    void getRpc().then((rpc) => rpc.send.title_bar_double_click());
+  });
+}
+
 export function closeCurrentWindow(): Promise<void> {
   return invoke("window_close");
 }

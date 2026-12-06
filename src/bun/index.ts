@@ -25,7 +25,7 @@ import { routeOpen, WindowRegistry, type RegisteredWindow } from "./backend/wind
 import { startFileWatcher, startWorkspaceWatcher } from "./backend/watcher";
 import { WorkspaceService } from "./backend/workspace";
 import { createHandlers, type AppBridge, type NativeBridge } from "./handlers";
-import { applyVibrancy, setContentMinSize, setHasShadow } from "./window-effects";
+import { applyVibrancy, setContentMinSize, setHasShadow, titleBarDoubleClick } from "./window-effects";
 
 const DEV_SERVER_PORT = 5173;
 const DEV_SERVER_URL = `http://localhost:${DEV_SERVER_PORT}`;
@@ -330,6 +330,9 @@ function createAppWindow({
       requests: createHandlers(state, { store, workspace, native, app: appBridge, emit }),
       messages: {
         ready: () => show("ready"),
+        title_bar_double_click: () => {
+          if (win) titleBarDoubleClick(win);
+        },
       },
     },
   });

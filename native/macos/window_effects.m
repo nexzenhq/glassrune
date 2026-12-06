@@ -66,3 +66,23 @@ void glassrune_set_has_shadow(void *windowPtr, bool hasShadow) {
   });
 }
 
+
+/// Title-bar double-click, honoring System Settings > Desktop & Dock >
+/// "Double-click a window's title bar to" (AppleActionOnDoubleClick).
+/// Electrobun's drag regions only start a window move, so the webview
+/// forwards double-clicks here.
+void glassrune_title_bar_double_click(void *windowPtr) {
+  onMain(^{
+    NSWindow *window = (__bridge NSWindow *)windowPtr;
+    NSDictionary *global = [NSUserDefaults.standardUserDefaults persistentDomainForName:NSGlobalDomain];
+    NSString *action = global[@"AppleActionOnDoubleClick"];
+    if (action == nil && [global[@"AppleMiniaturizeOnDoubleClick"] boolValue]) action = @"Minimize";
+    if ([action isEqualToString:@"None"]) return;
+    if ([action isEqualToString:@"Minimize"]) {
+      [window miniaturize:nil];
+    } else {
+      // "Maximize" (the default) and "Fill" both map to the zoom toggle.
+      [window zoom:nil];
+    }
+  });
+}
