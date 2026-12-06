@@ -12,11 +12,6 @@ export const QUIT_HOLD_DURATION_MS = 800;
 export const QUIT_DOUBLE_PRESS_MS = 500;
 /** Hold hint stays up this long after release so "press twice" is readable. */
 const HOLD_HINT_LINGER_MS = 1200;
-// macOS drops the letter keyup while Cmd is down, so a completed hold waits
-// for Cmd keyup or a quiet period after the last auto-repeat. Quitting while
-// Q still repeats would type q's into whatever app comes forward next.
-const QUIT_HOLD_RELEASE_GRACE_MS = 600;
-const QUIT_HOLD_REPEAT_CADENCE_MULTIPLIER = 2;
 // macOS sends no Q keyup while Cmd stays down, so letting go of Q only shows
 // up as auto-repeat stopping. Before the first repeat we wait out the system
 // "delay until repeat"; after it, a gap of a few cadences means Q is up.
@@ -66,7 +61,6 @@ export function useQuitShortcut() {
     let mode: QuitShortcutMode | null = null;
     let holding = false;
     let armed = false;
-    let quitOnRelease = false;
     let heldSince = 0;
     let lastPressAt = 0;
     let lastRepeatAt = 0;
@@ -92,13 +86,16 @@ export function useQuitShortcut() {
       clearRepeatGap();
       repeatGapTimer = window.setTimeout(() => {
         repeatGapTimer = undefined;
-        if (holding && !quitOnRelease) release();
+        if (holding) release();
       }, ms);
     };
 
     const quitNow = () => {
       if (quitting) return;
       quitting = true;
+      holding = false;
+      armed = false;
+      mode = null;
       clearTimer();
       setHint(null);
       void quitApp().finally(() => {
@@ -113,7 +110,6 @@ export function useQuitShortcut() {
       const wasMode = mode;
       holding = false;
       armed = false;
-      quitOnRelease = false;
       lastRepeatAt = 0;
       repeatCadenceMs = 0;
       if (wasMode === "double-press") return;
@@ -128,20 +124,10 @@ export function useQuitShortcut() {
     const reset = () => {
       holding = false;
       armed = false;
-      quitOnRelease = false;
       mode = null;
       lastPressAt = 0;
       clearTimer();
       setHint(null);
-    };
-
-    const quitAfterQuietPeriod = () => {
-      clearTimer();
-      const quietMs = Math.max(
-        QUIT_HOLD_RELEASE_GRACE_MS,
-        repeatCadenceMs * QUIT_HOLD_REPEAT_CADENCE_MULTIPLIER,
-      );
-      timer = window.setTimeout(quitNow, quietMs);
     };
 
     const isQuitChord = (e: KeyboardEvent) =>
@@ -152,17 +138,6 @@ export function useQuitShortcut() {
 
     function onKeyDown(e: KeyboardEvent) {
       const key = e.key.toLowerCase();
-
-      if (quitOnRelease) {
-        // Swallow trailing repeats until the quiet period ends.
-        if (key === "q") {
-          e.preventDefault();
-          e.stopPropagation();
-          trackRepeat(e);
-          quitAfterQuietPeriod();
-        }
-        return;
-      }
 
       if (!isQuitChord(e)) {
         if (key === modifierKey) return;
@@ -180,9 +155,8 @@ export function useQuitShortcut() {
       if (e.repeat) {
         trackRepeat(e);
         if (mode === "hold" && armed && Date.now() - heldSince >= QUIT_HOLD_DURATION_MS) {
-          armed = false;
-          quitOnRelease = true;
-          quitAfterQuietPeriod();
+          // Backstop in case the hold timer was throttled.
+          quitNow();
         } else if (mode === "hold" && armed) {
           watchRepeatGap(
             Math.max(REPEAT_GAP_MIN_MS, repeatCadenceMs * REPEAT_GAP_CADENCE_MULTIPLIER),
@@ -223,8 +197,12 @@ export function useQuitShortcut() {
 
       armed = true;
       setHint({ mode: "hold", pressId, holding: true });
-      // Watchdog: no repeats arrived (key released without a keyup we saw).
-      timer = window.setTimeout(release, QUIT_HOLD_DURATION_MS + QUIT_HOLD_RELEASE_GRACE_MS);
+      // Quit the moment the hold completes, while the keys are still down.
+      // Letting go first is caught by keyup or the repeat-gap detector, both
+      // of which clear this timer.
+      timer = window.setTimeout(() => {
+        if (holding && armed) quitNow();
+      }, QUIT_HOLD_DURATION_MS);
       watchRepeatGap(FIRST_REPEAT_TIMEOUT_MS);
     }
 
@@ -238,20 +216,10 @@ export function useQuitShortcut() {
     function onKeyUp(e: KeyboardEvent) {
       const key = e.key.toLowerCase();
       if (key !== "q" && key !== modifierKey) return;
-      if (quitOnRelease) {
-        // Cmd up ends the repeats for sure; Q up may still have one in flight.
-        if (key === modifierKey) quitNow();
-        else quitAfterQuietPeriod();
-        return;
-      }
       if (holding) release();
     }
 
     function onBlur() {
-      if (quitOnRelease) {
-        quitNow();
-        return;
-      }
       reset();
     }
 
