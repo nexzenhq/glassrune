@@ -125,6 +125,7 @@ const openWindowsLibs = () => ({
 		},
 	}).symbols,
 	user32: dlopen("user32.dll", {
+		GetForegroundWindow: { args: [], returns: FFIType.ptr },
 		IsIconic: { args: [FFIType.ptr], returns: FFIType.i32 },
 		PostMessageW: {
 			args: [FFIType.ptr, FFIType.u32, FFIType.u64, FFIType.i64],
@@ -158,18 +159,15 @@ function windowsBackdrop(win: BrowserWindow) {
 		if (win.ptr && !user32.IsIconic(win.ptr))
 			user32.PostMessageW(win.ptr, WM_NCACTIVATE, active ? 1 : 0, 0);
 	};
-	let inBackground = false;
-	win.on("focus", () => {
-		inBackground = false;
-	});
 	win.on("blur", () => {
-		inBackground = true;
 		if (keepWhenInactive) setFrameActive(true);
 	});
 	return (always: boolean) => {
+		const changed = always !== keepWhenInactive;
 		keepWhenInactive = always;
-		// Another window changed the setting while this one was behind it.
-		if (inBackground) setFrameActive(always);
+		// The setting can change from another window. A window already in the
+		// background gets no blur event, so redraw its frame now.
+		if (changed && user32.GetForegroundWindow() !== win.ptr) setFrameActive(always);
 	};
 }
 
