@@ -11,5 +11,5 @@ import { Facet } from "@codemirror/state";
  * pointerdown and pointerup so text doesn't reflow under the cursor.
  */
 export const unfurlFreezeFacet = Facet.define<boolean, boolean>({
-  combine: (values) => values.some(Boolean),
+	combine: (values) => values.some(Boolean),
 });

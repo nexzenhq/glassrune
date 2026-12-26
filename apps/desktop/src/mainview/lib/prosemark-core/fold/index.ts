@@ -4,7 +4,11 @@ import { emojiExtension } from "./emoji";
 import { horizonalRuleExtension } from "./horizontalRule";
 import { imageExtension } from "./image";
 
-export { foldExtension, foldableSyntaxFacet, selectAllDecorationsOnSelectExtension } from "./core";
+export {
+	foldExtension,
+	foldableSyntaxFacet,
+	selectAllDecorationsOnSelectExtension,
+} from "./core";
 export { emojiExtension, emojiMarkdownSyntaxExtension } from "./emoji";
 export { dashMarkdownSyntaxExtension, dashExtension } from "./dashes";
 export { horizonalRuleExtension } from "./horizontalRule";
@@ -17,9 +21,9 @@ export { blockQuoteExtension } from "../blockQuote";
 // identical for both.
 
 export const defaultFoldableSyntaxExtensions = [
-  blockQuoteExtension,
-  imageExtension,
-  emojiExtension,
-  horizonalRuleExtension,
-  dashExtension,
+	blockQuoteExtension,
+	imageExtension,
+	emojiExtension,
+	horizonalRuleExtension,
+	dashExtension,
 ];

@@ -9,9 +9,9 @@ import type { DirEntry } from "@/types/fs";
  * tree sorts by, so ordering and labels never disagree.
  */
 export function fileTreeLabel(entry: DirEntry, fileLabelMode?: string): string {
-  if (entry.is_dir) return entry.name;
-  if (fileLabelMode === "filename") return getFileStem(entry.name);
-  return entry.title || getFileStem(entry.name);
+	if (entry.is_dir) return entry.name;
+	if (fileLabelMode === "filename") return getFileStem(entry.name);
+	return entry.title || getFileStem(entry.name);
 }
 
 /**
@@ -21,8 +21,8 @@ export function fileTreeLabel(entry: DirEntry, fileLabelMode?: string): string {
  * ghost so they always display the same text.
  */
 export function useFileTreeLabel(entry: DirEntry, fileLabelMode?: string): string {
-  const editorTitle = useResolvedDocumentTitle(entry.is_dir ? null : entry.path);
-  if (entry.is_dir) return entry.name;
-  if (fileLabelMode === "filename") return getFileStem(entry.name);
-  return editorTitle || fileTreeLabel(entry, fileLabelMode);
+	const editorTitle = useResolvedDocumentTitle(entry.is_dir ? null : entry.path);
+	if (entry.is_dir) return entry.name;
+	if (fileLabelMode === "filename") return getFileStem(entry.name);
+	return editorTitle || fileTreeLabel(entry, fileLabelMode);
 }

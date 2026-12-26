@@ -9,26 +9,30 @@ import { setextDashUnderlineExtension } from "./setextDashUnderline";
 
 export { markdownTags } from "./tags";
 export {
-  FRONTMATTER_LANGUAGE_LABEL,
-  isFrontmatterNode,
-  frontmatterMarkdownSyntaxExtension,
+	FRONTMATTER_LANGUAGE_LABEL,
+	isFrontmatterNode,
+	frontmatterMarkdownSyntaxExtension,
 } from "./frontmatter";
 export { nestedLinkAsPlainText } from "./nestedLinkAsPlainText";
 export { escapeMarkdownSyntaxExtension } from "../hide";
 export { additionalMarkdownSyntaxTags } from "../syntaxHighlighting";
 export { emojiMarkdownSyntaxExtension, dashMarkdownSyntaxExtension } from "../fold";
-export { mathDelimiterTag, mathFormulaTag, mathMarkdownSyntaxExtension } from "./mathMarkdown";
+export {
+	mathDelimiterTag,
+	mathFormulaTag,
+	mathMarkdownSyntaxExtension,
+} from "./mathMarkdown";
 export { spaceDestinationLinksMarkdownSyntaxExtension } from "./spaceDestinationLinks";
 export { setextDashUnderlineExtension } from "./setextDashUnderline";
 
 export const prosemarkMarkdownSyntaxExtensions = [
-  additionalMarkdownSyntaxTags,
-  frontmatterMarkdownSyntaxExtension,
-  spaceDestinationLinksMarkdownSyntaxExtension,
-  nestedLinkAsPlainText,
-  escapeMarkdownSyntaxExtension,
-  emojiMarkdownSyntaxExtension,
-  dashMarkdownSyntaxExtension,
-  mathMarkdownSyntaxExtension,
-  setextDashUnderlineExtension,
+	additionalMarkdownSyntaxTags,
+	frontmatterMarkdownSyntaxExtension,
+	spaceDestinationLinksMarkdownSyntaxExtension,
+	nestedLinkAsPlainText,
+	escapeMarkdownSyntaxExtension,
+	emojiMarkdownSyntaxExtension,
+	dashMarkdownSyntaxExtension,
+	mathMarkdownSyntaxExtension,
+	setextDashUnderlineExtension,
 ];

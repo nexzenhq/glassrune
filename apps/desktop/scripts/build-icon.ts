@@ -13,7 +13,14 @@
 // grid: the tile sits ~100px inside the canvas with transparent corners, so it
 // lines up with other Dock icons. Fonts are not loaded, so convert text to paths.
 import { Resvg } from "@resvg/resvg-js";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 
@@ -31,19 +38,24 @@ function fail(message: string): never {
 const input = process.argv[2];
 if (input) {
 	const source = resolve(process.cwd(), input);
-	if (extname(source).toLowerCase() !== ".svg") fail(`expected an .svg file, got ${input}`);
+	if (extname(source).toLowerCase() !== ".svg")
+		fail(`expected an .svg file, got ${input}`);
 	if (!existsSync(source)) fail(`not found: ${source}`);
 	if (source !== canonical) {
 		copyFileSync(source, canonical);
 		console.log(`build-icon: copied ${source} -> ${canonical}`);
 	}
 }
-if (!existsSync(canonical)) fail(`no SVG at ${canonical}; pass one: bun run icon path/to/icon.svg`);
+if (!existsSync(canonical))
+	fail(`no SVG at ${canonical}; pass one: bun run icon path/to/icon.svg`);
 
 const svg = readFileSync(canonical);
 
 function render(px: number): Buffer {
-	const resvg = new Resvg(svg, { fitTo: { mode: "width", value: px }, font: { loadSystemFonts: false } });
+	const resvg = new Resvg(svg, {
+		fitTo: { mode: "width", value: px },
+		font: { loadSystemFonts: false },
+	});
 	const { width, height } = resvg;
 	if (Math.abs(width - height) > 0.5 && px === 1024) {
 		console.warn(`build-icon: warning, SVG is not square (${width}x${height})`);
@@ -65,7 +77,8 @@ if (process.platform === "darwin") {
 	const out = join(tmpdir(), "glassrune-icon-check.icns");
 	const check = Bun.spawnSync(["iconutil", "-c", "icns", iconset, "-o", out]);
 	rmSync(out, { force: true });
-	if (check.exitCode !== 0) fail(`iconutil rejected ${iconset}: ${check.stderr.toString().trim()}`);
+	if (check.exitCode !== 0)
+		fail(`iconutil rejected ${iconset}: ${check.stderr.toString().trim()}`);
 }
 
 console.log(`build-icon: wrote ${iconset} and ${png}`);

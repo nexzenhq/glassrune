@@ -11,12 +11,12 @@ import { fileTreeLabel } from "./use-file-tree-label";
  * off, every entry is ordered by the mode, like `ls`.
  */
 export const SIDEBAR_SORT_MODES = [
-  { id: "name-asc", text: "Name (A to Z)", group: "name" },
-  { id: "name-desc", text: "Name (Z to A)", group: "name" },
-  { id: "modified-desc", text: "Modified time (new to old)", group: "modified" },
-  { id: "modified-asc", text: "Modified time (old to new)", group: "modified" },
-  { id: "created-desc", text: "Created time (new to old)", group: "created" },
-  { id: "created-asc", text: "Created time (old to new)", group: "created" },
+	{ id: "name-asc", text: "Name (A to Z)", group: "name" },
+	{ id: "name-desc", text: "Name (Z to A)", group: "name" },
+	{ id: "modified-desc", text: "Modified time (new to old)", group: "modified" },
+	{ id: "modified-asc", text: "Modified time (old to new)", group: "modified" },
+	{ id: "created-desc", text: "Created time (new to old)", group: "created" },
+	{ id: "created-asc", text: "Created time (old to new)", group: "created" },
 ] as const;
 
 export type SidebarSortMode = (typeof SIDEBAR_SORT_MODES)[number]["id"];
@@ -24,19 +24,21 @@ export type SidebarSortMode = (typeof SIDEBAR_SORT_MODES)[number]["id"];
 export const DEFAULT_SIDEBAR_SORT_MODE: SidebarSortMode = "name-asc";
 
 export function isSidebarSortMode(value: unknown): value is SidebarSortMode {
-  return SIDEBAR_SORT_MODES.some((mode) => mode.id === value);
+	return SIDEBAR_SORT_MODES.some((mode) => mode.id === value);
 }
 
 /** Natural, case- and accent-insensitive ordering ("file2" before "file10"). */
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 interface KeyedEntry {
-  entry: DirEntry;
-  label: string;
+	entry: DirEntry;
+	label: string;
 }
 
 function byLabel(a: KeyedEntry, b: KeyedEntry): number {
-  return collator.compare(a.label, b.label) || collator.compare(a.entry.name, b.entry.name);
+	return (
+		collator.compare(a.label, b.label) || collator.compare(a.entry.name, b.entry.name)
+	);
 }
 
 /**
@@ -46,20 +48,20 @@ function byLabel(a: KeyedEntry, b: KeyedEntry): number {
  * by name so a stale or mistyped setting value can never scramble the tree.
  */
 function compareByMode(mode: string | undefined, a: KeyedEntry, b: KeyedEntry): number {
-  switch (mode) {
-    case "name-desc":
-      return byLabel(b, a);
-    case "modified-desc":
-      return b.entry.modified_at - a.entry.modified_at || byLabel(a, b);
-    case "modified-asc":
-      return a.entry.modified_at - b.entry.modified_at || byLabel(a, b);
-    case "created-desc":
-      return b.entry.created_at - a.entry.created_at || byLabel(a, b);
-    case "created-asc":
-      return a.entry.created_at - b.entry.created_at || byLabel(a, b);
-    default:
-      return byLabel(a, b);
-  }
+	switch (mode) {
+		case "name-desc":
+			return byLabel(b, a);
+		case "modified-desc":
+			return b.entry.modified_at - a.entry.modified_at || byLabel(a, b);
+		case "modified-asc":
+			return a.entry.modified_at - b.entry.modified_at || byLabel(a, b);
+		case "created-desc":
+			return b.entry.created_at - a.entry.created_at || byLabel(a, b);
+		case "created-asc":
+			return a.entry.created_at - b.entry.created_at || byLabel(a, b);
+		default:
+			return byLabel(a, b);
+	}
 }
 
 /**
@@ -72,18 +74,18 @@ function compareByMode(mode: string | undefined, a: KeyedEntry, b: KeyedEntry): 
  * Returns a new array; the cached array from the store is never mutated.
  */
 export function sortTreeEntries(
-  items: DirEntry[],
-  fileLabelMode?: string,
-  sortMode?: string,
-  foldersFirst = true,
+	items: DirEntry[],
+	fileLabelMode?: string,
+	sortMode?: string,
+	foldersFirst = true,
 ): DirEntry[] {
-  return items
-    .map((entry) => ({ entry, label: fileTreeLabel(entry, fileLabelMode) }))
-    .sort((a, b) => {
-      if (!foldersFirst) return compareByMode(sortMode, a, b);
-      const folderFirst = Number(b.entry.is_dir) - Number(a.entry.is_dir);
-      if (folderFirst !== 0) return folderFirst;
-      return a.entry.is_dir ? byLabel(a, b) : compareByMode(sortMode, a, b);
-    })
-    .map(({ entry }) => entry);
+	return items
+		.map((entry) => ({ entry, label: fileTreeLabel(entry, fileLabelMode) }))
+		.sort((a, b) => {
+			if (!foldersFirst) return compareByMode(sortMode, a, b);
+			const folderFirst = Number(b.entry.is_dir) - Number(a.entry.is_dir);
+			if (folderFirst !== 0) return folderFirst;
+			return a.entry.is_dir ? byLabel(a, b) : compareByMode(sortMode, a, b);
+		})
+		.map(({ entry }) => entry);
 }

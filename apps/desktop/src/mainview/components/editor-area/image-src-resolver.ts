@@ -8,17 +8,17 @@ const PASSTHROUGH_PREFIXES = ["http://", "https://", "asset:", "data:", "blob:"]
  *  and blob URLs pass through; everything else is a local path resolved
  *  against `markdownDir` and converted to a Tauri asset URL. */
 export function resolveLocalImageSrc(rawSrc: string, markdownDir: string | null): string {
-  const src = normalizeMarkdownDestination(rawSrc);
-  if (!src || !markdownDir) return rawSrc;
-  if (PASSTHROUGH_PREFIXES.some((prefix) => src.startsWith(prefix))) return src;
-  const localSrc = decodeLinkPath(src);
-  const absolute = localSrc.startsWith("/") ? localSrc : `${markdownDir}/${localSrc}`;
-  return convertFileSrc(absolute);
+	const src = normalizeMarkdownDestination(rawSrc);
+	if (!src || !markdownDir) return rawSrc;
+	if (PASSTHROUGH_PREFIXES.some((prefix) => src.startsWith(prefix))) return src;
+	const localSrc = decodeLinkPath(src);
+	const absolute = localSrc.startsWith("/") ? localSrc : `${markdownDir}/${localSrc}`;
+	return convertFileSrc(absolute);
 }
 
 export function imageSrcResolver(getActivePath: () => string | null) {
-  return imageSrcResolverFacet.of((src) => {
-    const path = getActivePath();
-    return resolveLocalImageSrc(src, path ? getParentDir(path) : null);
-  });
+	return imageSrcResolverFacet.of((src) => {
+		const path = getActivePath();
+		return resolveLocalImageSrc(src, path ? getParentDir(path) : null);
+	});
 }

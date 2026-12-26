@@ -13,26 +13,26 @@ import "./lib/standalone-watch";
 import "./App.css";
 
 function App() {
-  const isStartupResolved = useIsStartupResolved();
+	const isStartupResolved = useIsStartupResolved();
 
-  useFileWatcher();
-  useKeyboardShortcuts();
-  useMenuEvents();
-  useOpenDrop();
-  useQuitShortcut();
+	useFileWatcher();
+	useKeyboardShortcuts();
+	useMenuEvents();
+	useOpenDrop();
+	useQuitShortcut();
 
-  if (!isStartupResolved) {
-    return <QuitHoldOverlay />;
-  }
+	if (!isStartupResolved) {
+		return <QuitHoldOverlay />;
+	}
 
-  return (
-    <>
-      <WindowTitle />
-      <AppLayout />
-      <CommandPalette />
-      <QuitHoldOverlay />
-    </>
-  );
+	return (
+		<>
+			<WindowTitle />
+			<AppLayout />
+			<CommandPalette />
+			<QuitHoldOverlay />
+		</>
+	);
 }
 
 export default App;

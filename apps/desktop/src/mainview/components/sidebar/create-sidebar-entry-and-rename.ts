@@ -1,15 +1,15 @@
 import type { SidebarEntryKind } from "@/lib/ipc";
 
 interface CreatedSidebarEntry {
-  path: string;
+	path: string;
 }
 
 interface SidebarEntryCreationDependencies {
-  expandParent: () => void | Promise<void>;
-  createEntry: (kind: SidebarEntryKind) => Promise<CreatedSidebarEntry>;
-  refreshRoot: () => Promise<void>;
-  startRenaming: (path: string) => void;
-  isCurrentWorkspace: () => boolean;
+	expandParent: () => void | Promise<void>;
+	createEntry: (kind: SidebarEntryKind) => Promise<CreatedSidebarEntry>;
+	refreshRoot: () => Promise<void>;
+	startRenaming: (path: string) => void;
+	isCurrentWorkspace: () => boolean;
 }
 
 /**
@@ -18,18 +18,18 @@ interface SidebarEntryCreationDependencies {
  * checks prevent completions from an old workspace mutating the new one.
  */
 export async function createSidebarEntryAndRename(
-  kind: SidebarEntryKind,
-  dependencies: SidebarEntryCreationDependencies,
+	kind: SidebarEntryKind,
+	dependencies: SidebarEntryCreationDependencies,
 ): Promise<void> {
-  if (!dependencies.isCurrentWorkspace()) return;
-  await dependencies.expandParent();
-  if (!dependencies.isCurrentWorkspace()) return;
+	if (!dependencies.isCurrentWorkspace()) return;
+	await dependencies.expandParent();
+	if (!dependencies.isCurrentWorkspace()) return;
 
-  const entry = await dependencies.createEntry(kind);
-  if (!dependencies.isCurrentWorkspace()) return;
+	const entry = await dependencies.createEntry(kind);
+	if (!dependencies.isCurrentWorkspace()) return;
 
-  await dependencies.refreshRoot();
-  if (!dependencies.isCurrentWorkspace()) return;
+	await dependencies.refreshRoot();
+	if (!dependencies.isCurrentWorkspace()) return;
 
-  dependencies.startRenaming(entry.path);
+	dependencies.startRenaming(entry.path);
 }

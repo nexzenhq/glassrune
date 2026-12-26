@@ -10,19 +10,19 @@ const IDLE_PARSE_TIMEOUT_MS = 2000;
  *  finish the document in an idle slice. Called on mount and tab swap so
  *  tree-derived decorations don't render the first screen stale. */
 export function advanceViewportParse(view: EditorView, isDisposed: () => boolean) {
-  const viewport = view.viewport;
-  const target = Math.min(view.state.doc.length, viewport.to + VIEWPORT_OVERSHOOT);
-  forceParsing(view, target, VIEWPORT_PARSE_BUDGET_MS);
+	const viewport = view.viewport;
+	const target = Math.min(view.state.doc.length, viewport.to + VIEWPORT_OVERSHOOT);
+	forceParsing(view, target, VIEWPORT_PARSE_BUDGET_MS);
 
-  if ("requestIdleCallback" in window) {
-    window.requestIdleCallback(
-      () => {
-        if (isDisposed()) return;
-        forceParsing(view, view.state.doc.length, IDLE_PARSE_BUDGET_MS);
-      },
-      { timeout: IDLE_PARSE_TIMEOUT_MS },
-    );
-  }
+	if ("requestIdleCallback" in window) {
+		window.requestIdleCallback(
+			() => {
+				if (isDisposed()) return;
+				forceParsing(view, view.state.doc.length, IDLE_PARSE_BUDGET_MS);
+			},
+			{ timeout: IDLE_PARSE_TIMEOUT_MS },
+		);
+	}
 }
 
 // Keep the committed syntax tree caught up with the viewport during
@@ -36,27 +36,33 @@ export function advanceViewportParse(view: EditorView, isDisposed: () => boolean
 // makes the caught-up steady state a no-op, and the parse-commit dispatch
 // itself doesn't change the viewport, so this can't loop.
 export const viewportParsePlugin = ViewPlugin.fromClass(
-  class {
-    private timeout = -1;
+	class {
+		private timeout = -1;
 
-    update(update: ViewUpdate) {
-      if (!update.viewportChanged || this.timeout >= 0) return;
-      const view = update.view;
-      const target = Math.min(view.state.doc.length, view.viewport.to + VIEWPORT_OVERSHOOT);
-      if (syntaxTreeAvailable(view.state, target)) return;
-      // Defer: dispatching (which forceParsing does) is illegal inside an
-      // update cycle.
-      this.timeout = window.setTimeout(() => {
-        this.timeout = -1;
-        const upto = Math.min(view.state.doc.length, view.viewport.to + VIEWPORT_OVERSHOOT);
-        if (!syntaxTreeAvailable(view.state, upto)) {
-          forceParsing(view, upto, VIEWPORT_PARSE_BUDGET_MS);
-        }
-      }, 0);
-    }
+		update(update: ViewUpdate) {
+			if (!update.viewportChanged || this.timeout >= 0) return;
+			const view = update.view;
+			const target = Math.min(
+				view.state.doc.length,
+				view.viewport.to + VIEWPORT_OVERSHOOT,
+			);
+			if (syntaxTreeAvailable(view.state, target)) return;
+			// Defer: dispatching (which forceParsing does) is illegal inside an
+			// update cycle.
+			this.timeout = window.setTimeout(() => {
+				this.timeout = -1;
+				const upto = Math.min(
+					view.state.doc.length,
+					view.viewport.to + VIEWPORT_OVERSHOOT,
+				);
+				if (!syntaxTreeAvailable(view.state, upto)) {
+					forceParsing(view, upto, VIEWPORT_PARSE_BUDGET_MS);
+				}
+			}, 0);
+		}
 
-    destroy() {
-      if (this.timeout >= 0) window.clearTimeout(this.timeout);
-    }
-  },
+		destroy() {
+			if (this.timeout >= 0) window.clearTimeout(this.timeout);
+		}
+	},
 );

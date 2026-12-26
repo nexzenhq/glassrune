@@ -23,27 +23,31 @@ import type { PageKindView } from "./types";
 // definition.
 // Page-kind view registry: exports the pageKindView resolver alongside the file-tab adapter component; not a Fast-Refresh component surface.
 // eslint-disable-next-line react-doctor/only-export-components
-const FileTabBody = ({ location, isActive }: { location: FileLocation; isActive: boolean }) => (
-  <EditorPane path={location.path} isActive={isActive} />
-);
+const FileTabBody = ({
+	location,
+	isActive,
+}: {
+	location: FileLocation;
+	isActive: boolean;
+}) => <EditorPane path={location.path} isActive={isActive} />;
 
 const views = {
-  file: {
-    Component: FileTabBody,
-    renderFooter: (l) => <DocumentFooter filePath={l.path} />,
-  } satisfies PageKindView<FileLocation>,
-  launcher: {
-    Component: NewTabPage,
-  } satisfies PageKindView<LauncherLocation>,
-  settings: {
-    Component: SettingsPanel,
-  } satisfies PageKindView<SettingsLocation>,
+	file: {
+		Component: FileTabBody,
+		renderFooter: (l) => <DocumentFooter filePath={l.path} />,
+	} satisfies PageKindView<FileLocation>,
+	launcher: {
+		Component: NewTabPage,
+	} satisfies PageKindView<LauncherLocation>,
+	settings: {
+		Component: SettingsPanel,
+	} satisfies PageKindView<SettingsLocation>,
 } as const;
 
 /** Resolve a location to its registered view. Throws on an unknown kind —
  *  always a programmer error, mirroring `pageKind` in `./index`. */
 export function pageKindView(location: Location): PageKindView {
-  const view = views[location.kind as keyof typeof views];
-  if (!view) throw new Error(`No view registered for page kind: ${location.kind}`);
-  return view as PageKindView;
+	const view = views[location.kind as keyof typeof views];
+	if (!view) throw new Error(`No view registered for page kind: ${location.kind}`);
+	return view as PageKindView;
 }

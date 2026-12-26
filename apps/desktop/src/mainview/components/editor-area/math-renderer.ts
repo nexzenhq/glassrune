@@ -4,13 +4,13 @@ import { LruCache } from "@/lib/lru";
 const htmlCache = new LruCache<string>(200);
 
 export interface MathRenderResult {
-  html: string;
-  error?: undefined;
+	html: string;
+	error?: undefined;
 }
 
 export interface MathRenderError {
-  html?: undefined;
-  error: string;
+	html?: undefined;
+	error: string;
 }
 
 // Synchronous on purpose: KaTeX renders to a markup string with no DOM or
@@ -23,27 +23,27 @@ export interface MathRenderError {
 // false` renders soft errors as the raw source in KaTeX's error color; hard
 // parse failures still throw and are surfaced as `{ error }`.
 export function renderMath(
-  formula: string,
-  displayMode: boolean,
+	formula: string,
+	displayMode: boolean,
 ): MathRenderResult | MathRenderError {
-  const key = (displayMode ? "D:" : "I:") + formula;
-  const cached = htmlCache.get(key);
-  if (cached !== undefined) return { html: cached };
+	const key = (displayMode ? "D:" : "I:") + formula;
+	const cached = htmlCache.get(key);
+	if (cached !== undefined) return { html: cached };
 
-  try {
-    const html = katex.renderToString(formula, {
-      displayMode,
-      throwOnError: false,
-      output: "html",
-    });
-    htmlCache.set(key, html);
-    return { html };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { error: message };
-  }
+	try {
+		const html = katex.renderToString(formula, {
+			displayMode,
+			throwOnError: false,
+			output: "html",
+		});
+		htmlCache.set(key, html);
+		return { html };
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		return { error: message };
+	}
 }
 
 export function clearMathCache() {
-  htmlCache.clear();
+	htmlCache.clear();
 }

@@ -4,22 +4,22 @@ import { getFileName } from "@/lib/paths";
 import { useWindowTitle } from "./use-window-title";
 
 export function WindowTitle() {
-  const activeTab = useActiveTab();
-  const activeFilePath = useActiveFilePath();
-  const openFiles = useOpenFiles();
+	const activeTab = useActiveTab();
+	const activeFilePath = useActiveFilePath();
+	const openFiles = useOpenFiles();
 
-  const title = (() => {
-    if (!activeTab) return "Glassrune";
-    if (!activeFilePath) {
-      const label = pageKind(activeTab.location).title(activeTab.location);
-      return `${label} - Glassrune`;
-    }
-    const file = openFiles.get(activeFilePath);
-    const name = getFileName(activeFilePath);
-    return file?.isDirty ? `${name} (unsaved) - Glassrune` : `${name} - Glassrune`;
-  })();
+	const title = (() => {
+		if (!activeTab) return "Glassrune";
+		if (!activeFilePath) {
+			const label = pageKind(activeTab.location).title(activeTab.location);
+			return `${label} - Glassrune`;
+		}
+		const file = openFiles.get(activeFilePath);
+		const name = getFileName(activeFilePath);
+		return file?.isDirty ? `${name} (unsaved) - Glassrune` : `${name} - Glassrune`;
+	})();
 
-  useWindowTitle(title);
+	useWindowTitle(title);
 
-  return null;
+	return null;
 }

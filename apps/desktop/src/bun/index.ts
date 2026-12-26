@@ -1,18 +1,23 @@
 import Electrobun, {
-  ApplicationMenu,
-  BrowserView,
-  BrowserWindow,
-  ContextMenu,
-  PATHS,
-  Screen,
-  Updater,
-  Utils,
-  type ApplicationMenuItemConfig,
+	ApplicationMenu,
+	BrowserView,
+	BrowserWindow,
+	ContextMenu,
+	PATHS,
+	Screen,
+	Updater,
+	Utils,
+	type ApplicationMenuItemConfig,
 } from "electrobun/main";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import type { AppRPC, PendingOpenPayload, WebviewMessages } from "../shared/rpc";
-import { installDockMenu, installDropHandler, nativeFontFamilies, setDockMenuItems } from "./app-integration";
+import {
+	installDockMenu,
+	installDropHandler,
+	nativeFontFamilies,
+	setDockMenuItems,
+} from "./app-integration";
 import { startAssetServer } from "./backend/assets";
 import { cliStatus, installCli, uninstallCli } from "./backend/cli-install";
 import { Settings } from "./backend/config";
@@ -21,11 +26,20 @@ import { listSystemFonts } from "./backend/fonts";
 import { fileUrlToPath, resolvePath } from "./backend/open-target";
 import { AppDataStore } from "./backend/store";
 import { WindowState } from "./backend/window-state";
-import { routeOpen, WindowRegistry, type RegisteredWindow } from "./backend/window-registry";
+import {
+	routeOpen,
+	WindowRegistry,
+	type RegisteredWindow,
+} from "./backend/window-registry";
 import { startFileWatcher, startWorkspaceWatcher } from "./backend/watcher";
 import { WorkspaceService } from "./backend/workspace";
 import { createHandlers, type AppBridge, type NativeBridge } from "./handlers";
-import { applyVibrancy, setContentMinSize, setHasShadow, titleBarDoubleClick } from "./window-effects";
+import {
+	applyVibrancy,
+	setContentMinSize,
+	setHasShadow,
+	titleBarDoubleClick,
+} from "./window-effects";
 
 const DEV_SERVER_PORT = 5173;
 const DEV_SERVER_URL = `http://localhost:${DEV_SERVER_PORT}`;
@@ -58,8 +72,8 @@ const assets = startAssetServer();
 
 /** The `glassrune` shell launcher shipped in the bundle (cli/glassrune). */
 const cliSource = (() => {
-  const path = resolve(PATHS.RESOURCES_FOLDER, "app/cli/glassrune");
-  return existsSync(path) ? path : null;
+	const path = resolve(PATHS.RESOURCES_FOLDER, "app/cli/glassrune");
+	return existsSync(path) ? path : null;
 })();
 
 // Finder / Dock opens can arrive before the main window is built (cold
@@ -68,23 +82,25 @@ const cliSource = (() => {
 const earlyUrls: string[] = [];
 let booted = false;
 Electrobun.events.on("open-url", (event: { data: { url: string } }) => {
-  if (booted) handleOpenUrl(event.data.url);
-  else earlyUrls.push(event.data.url);
+	if (booted) handleOpenUrl(event.data.url);
+	else earlyUrls.push(event.data.url);
 });
 
 // Check if Vite dev server is running for HMR
 async function getMainViewUrl(): Promise<string> {
-  const channel = await Updater.localInfo.channel();
-  if (channel === "dev") {
-    try {
-      await fetch(DEV_SERVER_URL, { method: "HEAD" });
-      console.log(`HMR enabled: Using Vite dev server at ${DEV_SERVER_URL}`);
-      return DEV_SERVER_URL;
-    } catch {
-      console.log("Vite dev server not running. Run 'hutch run dev:hmr' for HMR support.");
-    }
-  }
-  return "views://mainview/index.html";
+	const channel = await Updater.localInfo.channel();
+	if (channel === "dev") {
+		try {
+			await fetch(DEV_SERVER_URL, { method: "HEAD" });
+			console.log(`HMR enabled: Using Vite dev server at ${DEV_SERVER_URL}`);
+			return DEV_SERVER_URL;
+		} catch {
+			console.log(
+				"Vite dev server not running. Run 'hutch run dev:hmr' for HMR support.",
+			);
+		}
+	}
+	return "views://mainview/index.html";
 }
 
 const baseUrl = await getMainViewUrl();
@@ -94,8 +110,8 @@ const viewUrl = `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}assetBase=${encod
 // -- Window registry (Writer's AppState + per-window labels) --
 
 interface AppWindow extends RegisteredWindow {
-  win: BrowserWindow;
-  emit<K extends keyof WebviewMessages>(name: K, payload: WebviewMessages[K]): void;
+	win: BrowserWindow;
+	emit<K extends keyof WebviewMessages>(name: K, payload: WebviewMessages[K]): void;
 }
 
 const windows = new WindowRegistry<AppWindow>();
@@ -107,424 +123,437 @@ let quitting = false;
 // that opened the menu.
 let contextMenuOwner: ((action: string) => void) | null = null;
 ContextMenu.on("context-menu-clicked", (event) => {
-  const { action } = (event as { data: { action: string } }).data;
-  contextMenuOwner?.(action);
+	const { action } = (event as { data: { action: string } }).data;
+	contextMenuOwner?.(action);
 });
 
 /** Show a window and bring it forward (`activate` alone does nothing for a
  *  window hidden by the last Cmd+W). */
 function revealWindow(entry: AppWindow) {
-  entry.win.show();
-  entry.win.activate();
+	entry.win.show();
+	entry.win.activate();
 }
 
 /** Queue an open on one window and nudge its frontend to drain it. */
 function queueOpenEvent(entry: AppWindow, payload: PendingOpenPayload) {
-  entry.state.pushPendingOpen(payload);
-  entry.emit("open:from-drop", payload);
+	entry.state.pushPendingOpen(payload);
+	entry.emit("open:from-drop", payload);
 }
 
 function isVisible(entry: AppWindow): boolean {
-  try {
-    return entry.win.isVisible();
-  } catch {
-    return false;
-  }
+	try {
+		return entry.win.isVisible();
+	} catch {
+		return false;
+	}
 }
 
 /** Writer's `emit_to_focused_window`: focused window, else the main window
  *  if visible, else any visible window. */
 function focusedWindow(): AppWindow | undefined {
-  const focused = focusedId === null ? undefined : windows.get(focusedId);
-  if (focused) return focused;
-  const main = windows.main();
-  if (main && isVisible(main)) return main;
-  return windows.all().find(isVisible);
+	const focused = focusedId === null ? undefined : windows.get(focusedId);
+	if (focused) return focused;
+	const main = windows.main();
+	if (main && isVisible(main)) return main;
+	return windows.all().find(isVisible);
 }
 
 function canonical(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch (error) {
-    throw AppError.io(error instanceof Error ? error.message : String(error));
-  }
+	try {
+		return realpathSync(path);
+	} catch (error) {
+		throw AppError.io(error instanceof Error ? error.message : String(error));
+	}
 }
 
 function isDirectory(path: string) {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
+	try {
+		return statSync(path).isDirectory();
+	} catch {
+		return false;
+	}
 }
 
 function isRegularFile(path: string) {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
+	try {
+		return statSync(path).isFile();
+	} catch {
+		return false;
+	}
 }
 
 /** Writer's `open_new_workspace_window`: focus the window already hosting
  *  the workspace, else build a new one seeded with a startup open. */
 function openWorkspaceWindow(path: string, file: string | null) {
-  if (!isDirectory(path)) throw AppError.notFound(path);
-  const workspace = canonical(path);
-  const existing = windows.findByWorkspace(workspace);
-  if (existing) {
-    revealWindow(existing);
-    queueOpenEvent(existing, { workspace, file });
-    return;
-  }
-  createAppWindow({ startupOpen: { workspace, file } });
+	if (!isDirectory(path)) throw AppError.notFound(path);
+	const workspace = canonical(path);
+	const existing = windows.findByWorkspace(workspace);
+	if (existing) {
+		revealWindow(existing);
+		queueOpenEvent(existing, { workspace, file });
+		return;
+	}
+	createAppWindow({ startupOpen: { workspace, file } });
 }
 
 /** Writer's `open_standalone_file_window`. */
 function openStandaloneWindow(path: string) {
-  if (!isRegularFile(path)) throw AppError.notFound(path);
-  const file = canonical(path);
-  const existing = windows.findByStandaloneFile(file);
-  if (existing) {
-    revealWindow(existing);
-    return;
-  }
-  createAppWindow({ startupOpen: { workspace: null, file } });
+	if (!isRegularFile(path)) throw AppError.notFound(path);
+	const file = canonical(path);
+	const existing = windows.findByStandaloneFile(file);
+	if (existing) {
+		revealWindow(existing);
+		return;
+	}
+	createAppWindow({ startupOpen: { workspace: null, file } });
 }
 
 function openPayloadInNewWindow(payload: PendingOpenPayload) {
-  if (payload.workspace) openWorkspaceWindow(payload.workspace, payload.file);
-  else if (payload.file) openStandaloneWindow(payload.file);
+	if (payload.workspace) openWorkspaceWindow(payload.workspace, payload.file);
+	else if (payload.file) openStandaloneWindow(payload.file);
 }
 
 /** Writer's `RunEvent::Opened`: Finder double-click, drag to the Dock icon,
  *  `open -a Glassrune <path>` and the `glassrune` CLI. */
 function handleOpenUrl(url: string) {
-  const path = fileUrlToPath(url);
-  const payload = path ? resolvePath(path) : null;
-  if (!payload) return;
-  const route = routeOpen(windows, payload, isVisible);
-  try {
-    switch (route.action) {
-      case "queue":
-      case "queueMain": {
-        const entry = windows.get(route.windowId);
-        if (entry) queueOpenEvent(entry, payload);
-        break;
-      }
-      case "reveal": {
-        const entry = windows.get(route.windowId);
-        if (entry) revealWindow(entry);
-        break;
-      }
-      case "newWindow":
-        openPayloadInNewWindow(payload);
-        break;
-      case "startup":
-      case "none":
-        break;
-    }
-  } catch (error) {
-    console.error(`failed to open ${url}:`, error);
-  }
+	const path = fileUrlToPath(url);
+	const payload = path ? resolvePath(path) : null;
+	if (!payload) return;
+	const route = routeOpen(windows, payload, isVisible);
+	try {
+		switch (route.action) {
+			case "queue":
+			case "queueMain": {
+				const entry = windows.get(route.windowId);
+				if (entry) queueOpenEvent(entry, payload);
+				break;
+			}
+			case "reveal": {
+				const entry = windows.get(route.windowId);
+				if (entry) revealWindow(entry);
+				break;
+			}
+			case "newWindow":
+				openPayloadInNewWindow(payload);
+				break;
+			case "startup":
+			case "none":
+				break;
+		}
+	} catch (error) {
+		console.error(`failed to open ${url}:`, error);
+	}
 }
 
 /** Place a secondary window at a random spot inside the work area of the
  *  display under the cursor (Writer's `position_new_window`), so stacked
  *  windows are obviously separate. Fail-soft. */
 function positionNewWindow(win: BrowserWindow) {
-  try {
-    const cursor = Screen.getCursorScreenPoint();
-    const displays = Screen.getAllDisplays();
-    const display =
-      displays.find(
-        (d) =>
-          cursor.x >= d.bounds.x &&
-          cursor.x < d.bounds.x + d.bounds.width &&
-          cursor.y >= d.bounds.y &&
-          cursor.y < d.bounds.y + d.bounds.height,
-      ) ?? Screen.getPrimaryDisplay();
-    const area = display.workArea;
-    if (area.width <= 0 || area.height <= 0) return;
-    const spanX = Math.max(0, area.width - WINDOW_SIZE.width);
-    const spanY = Math.max(0, area.height - WINDOW_SIZE.height);
-    win.setPosition(
-      Math.round(area.x + spanX * Math.random()),
-      Math.round(area.y + spanY * Math.random()),
-    );
-  } catch (error) {
-    console.warn("positionNewWindow:", error);
-  }
+	try {
+		const cursor = Screen.getCursorScreenPoint();
+		const displays = Screen.getAllDisplays();
+		const display =
+			displays.find(
+				(d) =>
+					cursor.x >= d.bounds.x &&
+					cursor.x < d.bounds.x + d.bounds.width &&
+					cursor.y >= d.bounds.y &&
+					cursor.y < d.bounds.y + d.bounds.height,
+			) ?? Screen.getPrimaryDisplay();
+		const area = display.workArea;
+		if (area.width <= 0 || area.height <= 0) return;
+		const spanX = Math.max(0, area.width - WINDOW_SIZE.width);
+		const spanY = Math.max(0, area.height - WINDOW_SIZE.height);
+		win.setPosition(
+			Math.round(area.x + spanX * Math.random()),
+			Math.round(area.y + spanY * Math.random()),
+		);
+	} catch (error) {
+		console.warn("positionNewWindow:", error);
+	}
 }
 
 function createAppWindow({
-  isMain = false,
-  startupOpen = null,
+	isMain = false,
+	startupOpen = null,
 }: { isMain?: boolean; startupOpen?: PendingOpenPayload | null } = {}): AppWindow {
-  const state = new WindowState(new Settings(dataDir));
-  if (startupOpen) state.setStartupOpen(startupOpen);
-  let win: BrowserWindow | null = null;
+	const state = new WindowState(new Settings(dataDir));
+	if (startupOpen) state.setStartupOpen(startupOpen);
+	let win: BrowserWindow | null = null;
 
-  const emit = <K extends keyof WebviewMessages>(name: K, payload: WebviewMessages[K]) => {
-    (rpc.send as unknown as Record<string, (p: unknown) => void>)[name](payload);
-  };
+	const emit = <K extends keyof WebviewMessages>(
+		name: K,
+		payload: WebviewMessages[K],
+	) => {
+		(rpc.send as unknown as Record<string, (p: unknown) => void>)[name](payload);
+	};
 
-  const native: NativeBridge = {
-    moveToTrash: (path) => Utils.moveToTrash(path),
-    openPath: (path) => {
-      Utils.openPath(path);
-    },
-    openExternal: (url) => {
-      Utils.openExternal(url);
-    },
-    clipboardReadText: () => Utils.clipboardReadText(),
-    clipboardWriteText: (text) => Utils.clipboardWriteText(text),
-    openFileDialog: (opts) => Utils.openFileDialog(opts),
-    showContextMenu: (items) => {
-      contextMenuOwner = (action) => emit("context_menu_clicked", { action });
-      ContextMenu.showContextMenu(items);
-    },
-    // Goes through windowShouldClose, so the main window hides instead.
-    closeWindow: () => win?.requestClose(),
-  };
+	const native: NativeBridge = {
+		moveToTrash: (path) => Utils.moveToTrash(path),
+		openPath: (path) => {
+			Utils.openPath(path);
+		},
+		openExternal: (url) => {
+			Utils.openExternal(url);
+		},
+		clipboardReadText: () => Utils.clipboardReadText(),
+		clipboardWriteText: (text) => Utils.clipboardWriteText(text),
+		openFileDialog: (opts) => Utils.openFileDialog(opts),
+		showContextMenu: (items) => {
+			contextMenuOwner = (action) => emit("context_menu_clicked", { action });
+			ContextMenu.showContextMenu(items);
+		},
+		// Goes through windowShouldClose, so the main window hides instead.
+		closeWindow: () => win?.requestClose(),
+	};
 
-  const watcherEvents = {
-    fileChanged: (event: WebviewMessages["fs:file-changed"]) => emit("fs:file-changed", event),
-    directoryChanged: (event: WebviewMessages["fs:directory-changed"]) =>
-      emit("fs:directory-changed", event),
-    settingsChanged: (identity: WebviewMessages["settings:changed"]) =>
-      emit("settings:changed", identity),
-  };
-  const workspace = new WorkspaceService(
-    store,
-    {
-      directoryChanged: watcherEvents.directoryChanged,
-      indexComplete: (event) => emit("index:complete", event),
-    },
-    {
-      onWorkspaceOpened: (windowState, root, epoch) => {
-        windowState.watcher = startWorkspaceWatcher(windowState, root, epoch, watcherEvents);
-        refreshDockMenu();
-      },
-      startFileWatcher: (windowState, file, epoch) =>
-        startFileWatcher(windowState, file, epoch, watcherEvents),
-    },
-  );
+	const watcherEvents = {
+		fileChanged: (event: WebviewMessages["fs:file-changed"]) =>
+			emit("fs:file-changed", event),
+		directoryChanged: (event: WebviewMessages["fs:directory-changed"]) =>
+			emit("fs:directory-changed", event),
+		settingsChanged: (identity: WebviewMessages["settings:changed"]) =>
+			emit("settings:changed", identity),
+	};
+	const workspace = new WorkspaceService(
+		store,
+		{
+			directoryChanged: watcherEvents.directoryChanged,
+			indexComplete: (event) => emit("index:complete", event),
+		},
+		{
+			onWorkspaceOpened: (windowState, root, epoch) => {
+				windowState.watcher = startWorkspaceWatcher(
+					windowState,
+					root,
+					epoch,
+					watcherEvents,
+				);
+				refreshDockMenu();
+			},
+			startFileWatcher: (windowState, file, epoch) =>
+				startFileWatcher(windowState, file, epoch, watcherEvents),
+		},
+	);
 
-  let shown = false;
-  // Writer's `showMainWindow` is `getCurrentWindow().show()`: the frontend
-  // calls it after first render and again when a runtime open lands in a
-  // window the last Cmd+W hid.
-  const show = (reason: "ready" | "fallback") => {
-    if (!win) return;
-    if (reason === "fallback" && shown) return;
-    if (!shown) console.log(`Showing window ${win.id} (${reason})`);
-    shown = true;
-    win.show();
-    win.activate();
-  };
+	let shown = false;
+	// Writer's `showMainWindow` is `getCurrentWindow().show()`: the frontend
+	// calls it after first render and again when a runtime open lands in a
+	// window the last Cmd+W hid.
+	const show = (reason: "ready" | "fallback") => {
+		if (!win) return;
+		if (reason === "fallback" && shown) return;
+		if (!shown) console.log(`Showing window ${win.id} (${reason})`);
+		shown = true;
+		win.show();
+		win.activate();
+	};
 
-  const rpc = BrowserView.defineRPC<AppRPC>({
-    maxRequestTime: Infinity,
-    handlers: {
-      requests: createHandlers(state, { store, workspace, native, app: appBridge, emit }),
-      messages: {
-        ready: () => show("ready"),
-        title_bar_double_click: () => {
-          if (win) titleBarDoubleClick(win);
-        },
-      },
-    },
-  });
+	const rpc = BrowserView.defineRPC<AppRPC>({
+		maxRequestTime: Infinity,
+		handlers: {
+			requests: createHandlers(state, { store, workspace, native, app: appBridge, emit }),
+			messages: {
+				ready: () => show("ready"),
+				title_bar_double_click: () => {
+					if (win) titleBarDoubleClick(win);
+				},
+			},
+		},
+	});
 
-  win = new BrowserWindow({
-    title: "",
-    url: viewUrl,
-    rpc,
-    titleBarStyle: "hiddenInset",
-    transparent: true,
-    hidden: true,
-    frame: { ...WINDOW_SIZE },
-  });
-  if (isMain) win.center();
-  else positionNewWindow(win);
-  win.setWindowButtonPosition(TRAFFIC_LIGHTS.x, TRAFFIC_LIGHTS.y);
-  applyVibrancy(win);
-  setHasShadow(win, true);
-  setContentMinSize(win, MIN_SIZE.width, MIN_SIZE.height);
-  if (!installDropHandler(win, onWindowDrop)) console.warn(`window ${win.id}: file drops not routed`);
-  setTimeout(() => show("fallback"), SHOW_FALLBACK_MS);
+	win = new BrowserWindow({
+		title: "",
+		url: viewUrl,
+		rpc,
+		titleBarStyle: "hiddenInset",
+		transparent: true,
+		hidden: true,
+		frame: { ...WINDOW_SIZE },
+	});
+	if (isMain) win.center();
+	else positionNewWindow(win);
+	win.setWindowButtonPosition(TRAFFIC_LIGHTS.x, TRAFFIC_LIGHTS.y);
+	applyVibrancy(win);
+	setHasShadow(win, true);
+	setContentMinSize(win, MIN_SIZE.width, MIN_SIZE.height);
+	if (!installDropHandler(win, onWindowDrop))
+		console.warn(`window ${win.id}: file drops not routed`);
+	setTimeout(() => show("fallback"), SHOW_FALLBACK_MS);
 
-  const entry: AppWindow = { id: win.id, isMain, state, win, emit };
-  windows.add(entry);
+	const entry: AppWindow = { id: win.id, isMain, state, win, emit };
+	windows.add(entry);
 
-  const id = win.id;
-  win.on("focus", () => {
-    focusedId = id;
-  });
-  win.on("blur", () => {
-    if (focusedId === id) focusedId = null;
-  });
-  // macOS: the main window hides instead of closing, keeping its workspace,
-  // so a Dock click brings it straight back (Writer's CloseRequested).
-  if (isMain) {
-    win.on("will-close", (event) => {
-      if (quitting) return;
-      (event as { response?: { allow: boolean } }).response = { allow: false };
-      win?.hide();
-    });
-  }
-  win.on("close", () => {
-    windows.remove(id)?.state.dispose();
-    if (focusedId === id) focusedId = null;
-  });
-  return entry;
+	const id = win.id;
+	win.on("focus", () => {
+		focusedId = id;
+	});
+	win.on("blur", () => {
+		if (focusedId === id) focusedId = null;
+	});
+	// macOS: the main window hides instead of closing, keeping its workspace,
+	// so a Dock click brings it straight back (Writer's CloseRequested).
+	if (isMain) {
+		win.on("will-close", (event) => {
+			if (quitting) return;
+			(event as { response?: { allow: boolean } }).response = { allow: false };
+			win?.hide();
+		});
+	}
+	win.on("close", () => {
+		windows.remove(id)?.state.dispose();
+		if (focusedId === id) focusedId = null;
+	});
+	return entry;
 }
 
 /** Writer's per-window DragDrop handler: the first droppable path opens in
  *  the window it was dropped on. */
 function onWindowDrop(windowPtr: number, paths: string[]) {
-  const entry = windows.all().find((w) => Number(w.win.ptr) === windowPtr);
-  if (!entry) return;
-  for (const path of paths) {
-    const payload = resolvePath(path);
-    if (payload) {
-      queueOpenEvent(entry, payload);
-      return;
-    }
-  }
+	const entry = windows.all().find((w) => Number(w.win.ptr) === windowPtr);
+	if (!entry) return;
+	for (const path of paths) {
+		const payload = resolvePath(path);
+		if (payload) {
+			queueOpenEvent(entry, payload);
+			return;
+		}
+	}
 }
 
 // -- App menu (Writer's install_app_menu, minus the updater) --
 
 function buildAppMenu(): ApplicationMenuItemConfig[] {
-  const cliLabel = cliStatus(cliSource).installed
-    ? CLI_MENU_UNINSTALL_LABEL
-    : CLI_MENU_INSTALL_LABEL;
-  return [
-    {
-      label: "Glassrune",
-      submenu: [
-        { role: "about", label: "About Glassrune" },
-        { type: "divider" },
-        { label: "Preferences…", action: "preferences.open", accelerator: "CmdOrCtrl+," },
-        { label: cliLabel, action: "cli.toggle" },
-        { type: "divider" },
-        { role: "hide" },
-        { role: "hideOthers" },
-        { role: "showAll" },
-        { type: "divider" },
-        { role: "quit" },
-      ],
-    },
-    {
-      label: "Edit",
-      submenu: [
-        { role: "undo" },
-        { role: "redo" },
-        { type: "divider" },
-        { role: "cut" },
-        { role: "copy" },
-        { role: "paste" },
-        { role: "selectAll" },
-      ],
-    },
-    {
-      label: "Window",
-      submenu: [{ role: "minimize" }, { role: "toggleFullScreen" }, { role: "close" }],
-    },
-  ];
+	const cliLabel = cliStatus(cliSource).installed
+		? CLI_MENU_UNINSTALL_LABEL
+		: CLI_MENU_INSTALL_LABEL;
+	return [
+		{
+			label: "Glassrune",
+			submenu: [
+				{ role: "about", label: "About Glassrune" },
+				{ type: "divider" },
+				{ label: "Preferences…", action: "preferences.open", accelerator: "CmdOrCtrl+," },
+				{ label: cliLabel, action: "cli.toggle" },
+				{ type: "divider" },
+				{ role: "hide" },
+				{ role: "hideOthers" },
+				{ role: "showAll" },
+				{ type: "divider" },
+				{ role: "quit" },
+			],
+		},
+		{
+			label: "Edit",
+			submenu: [
+				{ role: "undo" },
+				{ role: "redo" },
+				{ type: "divider" },
+				{ role: "cut" },
+				{ role: "copy" },
+				{ role: "paste" },
+				{ role: "selectAll" },
+			],
+		},
+		{
+			label: "Window",
+			submenu: [{ role: "minimize" }, { role: "toggleFullScreen" }, { role: "close" }],
+		},
+	];
 }
 
 function refreshAppMenu() {
-  ApplicationMenu.setApplicationMenu(buildAppMenu());
+	ApplicationMenu.setApplicationMenu(buildAppMenu());
 }
 
 async function runCliToggle() {
-  const installed = cliStatus(cliSource).installed;
-  try {
-    const status = installed ? await uninstallCli(cliSource) : await installCli(cliSource);
-    refreshAppMenu();
-    await Utils.showMessageBox({
-      type: "info",
-      title: installed ? "Glassrune CLI Removed" : "Glassrune CLI Installed",
-      message: installed
-        ? `The \`glassrune\` command has been removed from ${status.target}.`
-        : `The \`glassrune\` command is now installed at ${status.target}.\n\nRun \`glassrune .\` from any terminal to open the current folder.`,
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await Utils.showMessageBox({
-      type: "error",
-      title: "Glassrune CLI",
-      message: installed
-        ? `Could not remove the glassrune command.\n\n${message}`
-        : `Could not install the glassrune command.\n\n${message}`,
-    });
-  }
+	const installed = cliStatus(cliSource).installed;
+	try {
+		const status = installed
+			? await uninstallCli(cliSource)
+			: await installCli(cliSource);
+		refreshAppMenu();
+		await Utils.showMessageBox({
+			type: "info",
+			title: installed ? "Glassrune CLI Removed" : "Glassrune CLI Installed",
+			message: installed
+				? `The \`glassrune\` command has been removed from ${status.target}.`
+				: `The \`glassrune\` command is now installed at ${status.target}.\n\nRun \`glassrune .\` from any terminal to open the current folder.`,
+		});
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		await Utils.showMessageBox({
+			type: "error",
+			title: "Glassrune CLI",
+			message: installed
+				? `Could not remove the glassrune command.\n\n${message}`
+				: `Could not install the glassrune command.\n\n${message}`,
+		});
+	}
 }
 
 ApplicationMenu.on("application-menu-clicked", (event) => {
-  const { action } = (event as { data: { action: string } }).data;
-  if (action === "preferences.open") focusedWindow()?.emit("menu:open-preferences", undefined);
-  else if (action === "cli.toggle") void runCliToggle();
+	const { action } = (event as { data: { action: string } }).data;
+	if (action === "preferences.open")
+		focusedWindow()?.emit("menu:open-preferences", undefined);
+	else if (action === "cli.toggle") void runCliToggle();
 });
 
 // -- Dock menu (Writer's dock_menu.rs) --
 
 function refreshDockMenu() {
-  setDockMenuItems(
-    store
-      .recentWorkspacesOrEmpty()
-      .filter(isDirectory)
-      .map((path) => ({ title: basename(path) || path, path })),
-  );
+	setDockMenuItems(
+		store
+			.recentWorkspacesOrEmpty()
+			.filter(isDirectory)
+			.map((path) => ({ title: basename(path) || path, path })),
+	);
 }
 
 // -- Commands that reach across windows --
 
 const appBridge: AppBridge = {
-  openWorkspaceWindow,
-  openStandaloneWindow,
-  cliStatus: () => cliStatus(cliSource),
-  installCli: async () => {
-    const status = await installCli(cliSource);
-    refreshAppMenu();
-    return status;
-  },
-  uninstallCli: async () => {
-    const status = await uninstallCli(cliSource);
-    refreshAppMenu();
-    return status;
-  },
-  listSystemFonts: () => listSystemFonts(nativeFontFamilies),
-  recentWorkspacesChanged: refreshDockMenu,
-  quit: () => {
-    Utils.quit();
-  },
+	openWorkspaceWindow,
+	openStandaloneWindow,
+	cliStatus: () => cliStatus(cliSource),
+	installCli: async () => {
+		const status = await installCli(cliSource);
+		refreshAppMenu();
+		return status;
+	},
+	uninstallCli: async () => {
+		const status = await uninstallCli(cliSource);
+		refreshAppMenu();
+		return status;
+	},
+	listSystemFonts: () => listSystemFonts(nativeFontFamilies),
+	recentWorkspacesChanged: refreshDockMenu,
+	quit: () => {
+		Utils.quit();
+	},
 };
 
 // -- Boot --
 
 Electrobun.events.on("before-quit", () => {
-  quitting = true;
+	quitting = true;
 });
 
 // Dock click with every window hidden: bring the main window back.
 Electrobun.events.on("reopen", () => {
-  if (windows.all().some(isVisible)) return;
-  const main = windows.main();
-  if (main) revealWindow(main);
+	if (windows.all().some(isVisible)) return;
+	const main = windows.main();
+	if (main) revealWindow(main);
 });
 
 refreshAppMenu();
 createAppWindow({ isMain: true });
 installDockMenu((path) => {
-  try {
-    openWorkspaceWindow(path, null);
-  } catch (error) {
-    console.error("failed to open workspace from Dock menu:", error);
-  }
+	try {
+		openWorkspaceWindow(path, null);
+	} catch (error) {
+		console.error("failed to open workspace from Dock menu:", error);
+	}
 });
 refreshDockMenu();
 booted = true;

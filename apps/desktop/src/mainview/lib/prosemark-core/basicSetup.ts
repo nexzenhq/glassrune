@@ -9,10 +9,10 @@ import { urlClassExtension } from "./urlClass";
 import { codeBlockDecorationsExtension, codeFenceTheme } from "./codeFenceExtension";
 import { offscreenSelectionHighlightExtension } from "./offscreenSelectionHighlight";
 import {
-  baseSyntaxHighlights,
-  baseTheme,
-  generalSyntaxHighlights,
-  lightTheme,
+	baseSyntaxHighlights,
+	baseTheme,
+	generalSyntaxHighlights,
+	lightTheme,
 } from "./syntaxHighlighting";
 import { fixedTabWidthExtension } from "./tabWidthExtension";
 import { listExtension } from "./list";
@@ -28,41 +28,44 @@ export { prosemarkMarkdownSyntaxExtensions } from "./markdown";
 // defaults that make no sense for prose (fold gutter, bracket matching,
 // indent-on-input, lint) are deliberately absent.
 export const prosemarkBasicSetup = (): Extension => [
-  // ProseMark Setup
-  defaultHideExtensions,
-  defaultFoldableSyntaxExtensions,
-  revealBlockOnArrowExtension,
-  urlClassExtension,
-  listExtension,
-  blockQuoteKeymap,
-  fixedTabWidthExtension,
-  codeBlockDecorationsExtension,
-  offscreenSelectionHighlightExtension,
+	// ProseMark Setup
+	defaultHideExtensions,
+	defaultFoldableSyntaxExtensions,
+	revealBlockOnArrowExtension,
+	urlClassExtension,
+	listExtension,
+	blockQuoteKeymap,
+	fixedTabWidthExtension,
+	codeBlockDecorationsExtension,
+	offscreenSelectionHighlightExtension,
 
-  // Basic CodeMirror Setup
-  dropCursor(),
-  closeBrackets(),
-  // Ahead of `defaultKeymap`, which binds the same keys to the unguarded
-  // CodeMirror commands.
-  lineBoundaryKeymap,
-  keymap.of([
-    ...closeBracketsKeymap,
-    ...defaultKeymap,
-    ...historyKeymap,
-    // Multi-cursor selection helpers from @codemirror/search, without the
-    // rest of `searchKeymap` (whose Escape/Mod-f bindings assume its panel).
-    { key: "Mod-d", run: selectNextOccurrence, preventDefault: true },
-    { key: "Mod-Shift-l", run: selectSelectionMatches },
-    indentWithTab,
-  ]),
-  EditorView.lineWrapping,
+	// Basic CodeMirror Setup
+	dropCursor(),
+	closeBrackets(),
+	// Ahead of `defaultKeymap`, which binds the same keys to the unguarded
+	// CodeMirror commands.
+	lineBoundaryKeymap,
+	keymap.of([
+		...closeBracketsKeymap,
+		...defaultKeymap,
+		...historyKeymap,
+		// Multi-cursor selection helpers from @codemirror/search, without the
+		// rest of `searchKeymap` (whose Escape/Mod-f bindings assume its panel).
+		{ key: "Mod-d", run: selectNextOccurrence, preventDefault: true },
+		{ key: "Mod-Shift-l", run: selectSelectionMatches },
+		indentWithTab,
+	]),
+	EditorView.lineWrapping,
 ];
 
 export const prosemarkBaseThemeSetup = (): Extension => [
-  baseSyntaxHighlights,
-  generalSyntaxHighlights,
-  baseTheme,
-  codeFenceTheme,
+	baseSyntaxHighlights,
+	generalSyntaxHighlights,
+	baseTheme,
+	codeFenceTheme,
 ];
 
-export const prosemarkLightThemeSetup = (): Extension => [prosemarkBaseThemeSetup(), lightTheme];
+export const prosemarkLightThemeSetup = (): Extension => [
+	prosemarkBaseThemeSetup(),
+	lightTheme,
+];

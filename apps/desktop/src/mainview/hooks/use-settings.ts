@@ -7,7 +7,9 @@ export type { SettingsMap, SettingKey };
  *  key changes (Zustand uses Object.is on the selector result). The return
  *  type is derived from the JSON schema, so callers don't cast. */
 export function useSetting<K extends SettingKey>(key: K): SettingsMap[K] | undefined {
-  return useSettingsStore((state) => state.settings[key as string]) as SettingsMap[K] | undefined;
+	return useSettingsStore((state) => state.settings[key as string]) as
+		| SettingsMap[K]
+		| undefined;
 }
 
 /** Subscribe to a boolean setting. TypeScript widens JSON imports, so the
@@ -16,19 +18,19 @@ export function useSetting<K extends SettingKey>(key: K): SettingsMap[K] | undef
  *  (settings hydrate from the backend before first render, so the fallback
  *  only covers transient gaps). */
 export function useBooleanSetting(key: SettingKey, fallback = true): boolean {
-  const value = useSettingsStore((state) => state.settings[key as string]);
-  return typeof value === "boolean" ? value : fallback;
+	const value = useSettingsStore((state) => state.settings[key as string]);
+	return typeof value === "boolean" ? value : fallback;
 }
 
 /** Stable function reference for writing a setting. Function identity in the
  *  store doesn't change, so this hook never causes re-renders. */
 export function useSetSetting() {
-  return useSettingsStore((state) => state.setSetting);
+	return useSettingsStore((state) => state.setSetting);
 }
 
 /** Stable function reference for resetting a setting to its default. */
 export function useResetSetting() {
-  return useSettingsStore((state) => state.resetSetting);
+	return useSettingsStore((state) => state.resetSetting);
 }
 
 /** Subscribe to the entire flat settings record. Use sparingly — every
@@ -36,5 +38,5 @@ export function useResetSetting() {
  *  the component only reads a few keys. The settings panel uses this because
  *  it inspects every entry for the "modified" indicator. */
 export function useAllSettings() {
-  return useSettingsStore((state) => state.settings);
+	return useSettingsStore((state) => state.settings);
 }

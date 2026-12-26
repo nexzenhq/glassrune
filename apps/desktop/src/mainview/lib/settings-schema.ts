@@ -29,26 +29,26 @@ type RawEntry = RawSchema["settings"][number];
  *  with `cssFormat: "px"` are still numbers in the store — formatting only
  *  happens when writing to CSS. */
 type ValueOf<T extends RawEntry> = T["type"] extends "boolean"
-  ? boolean
-  : T["type"] extends "number" | "range"
-    ? number
-    : T["type"] extends "list"
-      ? string[]
-      : string;
+	? boolean
+	: T["type"] extends "number" | "range"
+		? number
+		: T["type"] extends "list"
+			? string[]
+			: string;
 
 /** Compile-time map from setting key → expected runtime type. Drives the
  *  typed `useSetting<K>` accessor and store typings. */
 export type SettingsMap = {
-  [E in RawEntry as E["key"]]: ValueOf<E>;
+	[E in RawEntry as E["key"]]: ValueOf<E>;
 };
 
 export type SettingKey = keyof SettingsMap;
 
 type SchemaField<Entry, Key extends PropertyKey> = Entry extends unknown
-  ? Key extends keyof Entry
-    ? Entry[Key]
-    : never
-  : never;
+	? Key extends keyof Entry
+		? Entry[Key]
+		: never
+	: never;
 
 type KeysOfUnion<Entry> = Entry extends unknown ? keyof Entry : never;
 
@@ -56,9 +56,9 @@ type KeysOfUnion<Entry> = Entry extends unknown ? keyof Entry : never;
  *  the imported JSON contract. Optional properties remain convenient for
  *  generic controls without a cast that can hide schema drift. */
 export type SettingDef = {
-  [Key in keyof RawEntry]: SchemaField<RawEntry, Key>;
+	[Key in keyof RawEntry]: SchemaField<RawEntry, Key>;
 } & {
-  [Key in Exclude<KeysOfUnion<RawEntry>, keyof RawEntry>]?: SchemaField<RawEntry, Key>;
+	[Key in Exclude<KeysOfUnion<RawEntry>, keyof RawEntry>]?: SchemaField<RawEntry, Key>;
 };
 
 export const SETTINGS_SCHEMA: readonly SettingDef[] = schemaFile.settings;
@@ -67,7 +67,12 @@ export const SETTINGS_SCHEMA: readonly SettingDef[] = schemaFile.settings;
 
 export type ThemeMode = "light" | "dark";
 
-export type PrimarySuffix = "accent" | "background" | "foreground" | "translucent" | "contrast";
+export type PrimarySuffix =
+	| "accent"
+	| "background"
+	| "foreground"
+	| "translucent"
+	| "contrast";
 
 /** A flat record keyed by the kebab-case suffix of `theme.{mode}.{suffix}`.
  *  Mirrors the JSON schema names so iteration code uses the same key as the
@@ -77,18 +82,20 @@ export type PrimarySet = Record<PrimarySuffix, string | number>;
 const PRIMARY_PREFIX = (mode: ThemeMode) => `theme.${mode}.`;
 
 function presetKey(mode: ThemeMode): string {
-  return `theme.${mode}.preset`;
+	return `theme.${mode}.preset`;
 }
 
 /** Schema entries describing the editable primaries for a theme mode. UI
  *  iterates these, write paths iterate these, preset compare iterates these.
  *  The hardcoded list lives only in the JSON schema. */
 export function getPrimaryDefs(mode: ThemeMode): SettingDef[] {
-  const prefix = PRIMARY_PREFIX(mode);
-  const presetK = presetKey(mode);
-  return SETTINGS_SCHEMA.filter((def) => def.key.startsWith(prefix) && def.key !== presetK);
+	const prefix = PRIMARY_PREFIX(mode);
+	const presetK = presetKey(mode);
+	return SETTINGS_SCHEMA.filter(
+		(def) => def.key.startsWith(prefix) && def.key !== presetK,
+	);
 }
 
 export function suffixOf(mode: ThemeMode, key: string): PrimarySuffix {
-  return key.slice(PRIMARY_PREFIX(mode).length) as PrimarySuffix;
+	return key.slice(PRIMARY_PREFIX(mode).length) as PrimarySuffix;
 }

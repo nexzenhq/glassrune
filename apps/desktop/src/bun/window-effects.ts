@@ -11,78 +11,80 @@ import { PATHS, type BrowserWindow } from "electrobun/main";
 // AppKit enum values (NSVisualEffectView.h).
 export const VisualEffectMaterial = { HudWindow: 13 } as const;
 export const VisualEffectState = {
-  FollowsWindowActiveState: 0,
-  Active: 1,
-  Inactive: 2,
+	FollowsWindowActiveState: 0,
+	Active: 1,
+	Inactive: 2,
 } as const;
 
 const symbols = {
-  glassrune_apply_vibrancy: {
-    args: [FFIType.ptr, FFIType.i64, FFIType.i64],
-    returns: FFIType.bool,
-  },
-  glassrune_set_content_min_size: {
-    args: [FFIType.ptr, FFIType.f64, FFIType.f64],
-    returns: FFIType.void,
-  },
-  glassrune_set_has_shadow: {
-    args: [FFIType.ptr, FFIType.bool],
-    returns: FFIType.void,
-  },
-  glassrune_title_bar_double_click: {
-    args: [FFIType.ptr],
-    returns: FFIType.void,
-  },
+	glassrune_apply_vibrancy: {
+		args: [FFIType.ptr, FFIType.i64, FFIType.i64],
+		returns: FFIType.bool,
+	},
+	glassrune_set_content_min_size: {
+		args: [FFIType.ptr, FFIType.f64, FFIType.f64],
+		returns: FFIType.void,
+	},
+	glassrune_set_has_shadow: {
+		args: [FFIType.ptr, FFIType.bool],
+		returns: FFIType.void,
+	},
+	glassrune_title_bar_double_click: {
+		args: [FFIType.ptr],
+		returns: FFIType.void,
+	},
 } as const;
 
 type Lib = ReturnType<typeof dlopen<typeof symbols>>["symbols"];
 let lib: Lib | null | undefined;
 
 function load(): Lib | null {
-  if (lib !== undefined) return lib;
-  const path = resolve(PATHS.RESOURCES_FOLDER, "app/native/libglassrune.dylib");
-  if (process.platform !== "darwin" || !existsSync(path)) {
-    console.warn(`window-effects: ${path} not found; native effects disabled`);
-    lib = null;
-    return lib;
-  }
-  lib = dlopen(path, symbols).symbols;
-  return lib;
+	if (lib !== undefined) return lib;
+	const path = resolve(PATHS.RESOURCES_FOLDER, "app/native/libglassrune.dylib");
+	if (process.platform !== "darwin" || !existsSync(path)) {
+		console.warn(`window-effects: ${path} not found; native effects disabled`);
+		lib = null;
+		return lib;
+	}
+	lib = dlopen(path, symbols).symbols;
+	return lib;
 }
 
 function withPtr(win: BrowserWindow, run: (lib: Lib, ptr: Pointer) => void) {
-  const native = load();
-  const ptr = win.ptr;
-  if (!native || !ptr) return;
-  run(native, ptr);
+	const native = load();
+	const ptr = win.ptr;
+	if (!native || !ptr) return;
+	run(native, ptr);
 }
 
 /** Writer's `windowEffects: { effects: ["hudWindow"], state:
  *  "followsWindowActiveState" }`. */
 export function applyVibrancy(
-  win: BrowserWindow,
-  material: number = VisualEffectMaterial.HudWindow,
-  state: number = VisualEffectState.FollowsWindowActiveState,
+	win: BrowserWindow,
+	material: number = VisualEffectMaterial.HudWindow,
+	state: number = VisualEffectState.FollowsWindowActiveState,
 ) {
-  withPtr(win, (native, ptr) => {
-    if (!native.glassrune_apply_vibrancy(ptr, material, state)) {
-      console.warn("window-effects: vibrancy not applied (no content view)");
-    }
-  });
+	withPtr(win, (native, ptr) => {
+		if (!native.glassrune_apply_vibrancy(ptr, material, state)) {
+			console.warn("window-effects: vibrancy not applied (no content view)");
+		}
+	});
 }
 
 /** Writer's `minWidth` / `minHeight` (content size, in points). */
 export function setContentMinSize(win: BrowserWindow, width: number, height: number) {
-  withPtr(win, (native, ptr) => native.glassrune_set_content_min_size(ptr, width, height));
+	withPtr(win, (native, ptr) =>
+		native.glassrune_set_content_min_size(ptr, width, height),
+	);
 }
 
 /** Electrobun disables the shadow on transparent windows; Tauri keeps it. */
 export function setHasShadow(win: BrowserWindow, hasShadow: boolean) {
-  withPtr(win, (native, ptr) => native.glassrune_set_has_shadow(ptr, hasShadow));
+	withPtr(win, (native, ptr) => native.glassrune_set_has_shadow(ptr, hasShadow));
 }
 
 /** Title-bar double-click on a webview drag region: zoom, minimize or
  *  nothing, per the user's macOS setting. */
 export function titleBarDoubleClick(win: BrowserWindow) {
-  withPtr(win, (native, ptr) => native.glassrune_title_bar_double_click(ptr));
+	withPtr(win, (native, ptr) => native.glassrune_title_bar_double_click(ptr));
 }

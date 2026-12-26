@@ -7,10 +7,10 @@ import { useRefreshDirectory } from "@/hooks/use-file-tree";
  * event or race condition, the tree recovers instead of going blank.
  */
 export function useAutoRefresh(path: string, isEmpty: boolean) {
-  const refreshDirectory = useRefreshDirectory();
+	const refreshDirectory = useRefreshDirectory();
 
-  useEffect(() => {
-    if (!isEmpty) return;
-    void refreshDirectory(path);
-  }, [path, isEmpty, refreshDirectory]);
+	useEffect(() => {
+		if (!isEmpty) return;
+		void refreshDirectory(path);
+	}, [path, isEmpty, refreshDirectory]);
 }

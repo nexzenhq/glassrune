@@ -9,34 +9,34 @@ const out = resolve(root, "native/out/libglassrune.dylib");
 mkdirSync(resolve(root, "native/out"), { recursive: true });
 
 if (process.platform !== "darwin") {
-  console.log("build-native: not macOS, skipping");
-  process.exit(0);
+	console.log("build-native: not macOS, skipping");
+	process.exit(0);
 }
 
 const proc = Bun.spawnSync(
-  [
-    "clang",
-    "-dynamiclib",
-    "-fobjc-arc",
-    "-O2",
-    "-mmacosx-version-min=14.0",
-    "-arch",
-    "arm64",
-    "-arch",
-    "x86_64",
-    "-framework",
-    "Cocoa",
-    "-framework",
-    "WebKit",
-    "-o",
-    out,
-    resolve(root, "native/macos/window_effects.m"),
-    resolve(root, "native/macos/app_integration.m"),
-  ],
-  { stdout: "inherit", stderr: "inherit" },
+	[
+		"clang",
+		"-dynamiclib",
+		"-fobjc-arc",
+		"-O2",
+		"-mmacosx-version-min=14.0",
+		"-arch",
+		"arm64",
+		"-arch",
+		"x86_64",
+		"-framework",
+		"Cocoa",
+		"-framework",
+		"WebKit",
+		"-o",
+		out,
+		resolve(root, "native/macos/window_effects.m"),
+		resolve(root, "native/macos/app_integration.m"),
+	],
+	{ stdout: "inherit", stderr: "inherit" },
 );
 if (proc.exitCode !== 0) {
-  console.error("build-native: clang failed");
-  process.exit(proc.exitCode ?? 1);
+	console.error("build-native: clang failed");
+	process.exit(proc.exitCode ?? 1);
 }
 console.log(`build-native: ${out}`);

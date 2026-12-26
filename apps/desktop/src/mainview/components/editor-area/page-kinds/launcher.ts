@@ -7,8 +7,8 @@ export type LauncherLocation = { kind: "launcher" };
 // stateless `fromPayload`, no paths, identity rewrite/remove, no keep-alive.
 // The view (NewTabPage) is registered in `./views`.
 export const launcherKind = definePageKind<"launcher", LauncherLocation>({
-  kind: "launcher",
-  title: () => "New tab",
-  description: "Open a new tab",
-  serialize: () => null,
+	kind: "launcher",
+	title: () => "New tab",
+	description: "Open a new tab",
+	serialize: () => null,
 });

@@ -11,70 +11,78 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 function AsciiSpinner() {
-  const [frame, setFrame] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setFrame((f) => (f + 1) % SPINNER_FRAMES.length), 80);
-    return () => clearInterval(id);
-  }, []);
-  return <span>{SPINNER_FRAMES[frame]}</span>;
+	const [frame, setFrame] = useState(0);
+	useEffect(() => {
+		const id = setInterval(() => setFrame((f) => (f + 1) % SPINNER_FRAMES.length), 80);
+		return () => clearInterval(id);
+	}, []);
+	return <span>{SPINNER_FRAMES[frame]}</span>;
 }
 
 interface EditorPaneProps {
-  path: string;
-  isActive: boolean;
+	path: string;
+	isActive: boolean;
 }
 
 export const EditorPane = memo(function EditorPane({ path, isActive }: EditorPaneProps) {
-  const isLoading = useIsFileLoading(path);
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const [editorView, setEditorView] = useState<EditorView | null>(null);
-  useCloseEditorSearchWhenInactive(isActive);
+	const isLoading = useIsFileLoading(path);
+	const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+	const [editorView, setEditorView] = useState<EditorView | null>(null);
+	useCloseEditorSearchWhenInactive(isActive);
 
-  const getScrollContainer = useCallback(() => scrollContainerRef.current, []);
+	const getScrollContainer = useCallback(() => scrollContainerRef.current, []);
 
-  if (isLoading) {
-    return (
-      <div
-        className={
-          isActive ? "relative z-10 h-full" : "absolute inset-0 invisible pointer-events-none"
-        }
-      >
-        <div className="flex h-full items-center justify-center text-[13px] text-[var(--text-muted)]">
-          <AsciiSpinner />
-        </div>
-      </div>
-    );
-  }
+	if (isLoading) {
+		return (
+			<div
+				className={
+					isActive
+						? "relative z-10 h-full"
+						: "pointer-events-none invisible absolute inset-0"
+				}
+			>
+				<div className="flex h-full items-center justify-center text-[13px] text-[var(--text-muted)]">
+					<AsciiSpinner />
+				</div>
+			</div>
+		);
+	}
 
-  return (
-    <div
-      data-pane
-      className={
-        isActive ? "relative z-10 h-full" : "absolute inset-0 invisible pointer-events-none"
-      }
-    >
-      <EditorScrollContainer ref={scrollContainerRef}>
-        <div
-          className="mx-auto w-full"
-          style={{
-            maxWidth: "var(--writer-editor-outer-width)",
-            boxSizing: "border-box",
-            paddingTop: "var(--writer-editor-top-padding)",
-            paddingLeft: "var(--writer-editor-side-padding)",
-            paddingRight: "var(--writer-editor-side-padding)",
-          }}
-        >
-          <FrontmatterPanel filePath={path} />
-        </div>
-        <ProseMarkEditor
-          filePath={path}
-          getScrollContainer={getScrollContainer}
-          autoFocus={isActive}
-          onViewChange={setEditorView}
-        />
-      </EditorScrollContainer>
-      <SectionRail filePath={path} view={editorView} scrollContainerRef={scrollContainerRef} />
-      {isActive && <EditorSearchOverview scrollContainerRef={scrollContainerRef} />}
-    </div>
-  );
+	return (
+		<div
+			data-pane
+			className={
+				isActive
+					? "relative z-10 h-full"
+					: "pointer-events-none invisible absolute inset-0"
+			}
+		>
+			<EditorScrollContainer ref={scrollContainerRef}>
+				<div
+					className="mx-auto w-full"
+					style={{
+						maxWidth: "var(--writer-editor-outer-width)",
+						boxSizing: "border-box",
+						paddingTop: "var(--writer-editor-top-padding)",
+						paddingLeft: "var(--writer-editor-side-padding)",
+						paddingRight: "var(--writer-editor-side-padding)",
+					}}
+				>
+					<FrontmatterPanel filePath={path} />
+				</div>
+				<ProseMarkEditor
+					filePath={path}
+					getScrollContainer={getScrollContainer}
+					autoFocus={isActive}
+					onViewChange={setEditorView}
+				/>
+			</EditorScrollContainer>
+			<SectionRail
+				filePath={path}
+				view={editorView}
+				scrollContainerRef={scrollContainerRef}
+			/>
+			{isActive && <EditorSearchOverview scrollContainerRef={scrollContainerRef} />}
+		</div>
+	);
 });

@@ -12,48 +12,48 @@ export const EDITOR_SAFE_SCROLL_MARGIN = FADE_DISTANCE + 20;
 export const EDITOR_SCROLLBAR_GUTTER = SCROLLBAR_GUTTER;
 
 function ProgressiveBlur({ position }: { position: "top" | "bottom" }) {
-  const isTop = position === "top";
+	const isTop = position === "top";
 
-  const topFade = `linear-gradient(to bottom, black 40%, transparent 80%)`;
-  const bottomFade = `linear-gradient(to top, black 20%, transparent 60%)`;
-  // Static styles below mirror FADE_DISTANCE (120) and SCROLLBAR_GUTTER (18px).
-  return (
-    <div
-      className="pointer-events-none absolute z-10 h-[120px] left-[18px] right-[18px] [backdrop-filter:blur(3px)] [-webkit-backdrop-filter:blur(3px)]"
-      style={{
-        [isTop ? "top" : "bottom"]: 0,
-        maskImage: isTop ? topFade : bottomFade,
-        WebkitMaskImage: isTop ? topFade : bottomFade,
-      }}
-    />
-  );
+	const topFade = `linear-gradient(to bottom, black 40%, transparent 80%)`;
+	const bottomFade = `linear-gradient(to top, black 20%, transparent 60%)`;
+	// Static styles below mirror FADE_DISTANCE (120) and SCROLLBAR_GUTTER (18px).
+	return (
+		<div
+			className="pointer-events-none absolute right-[18px] left-[18px] z-10 h-[120px] [backdrop-filter:blur(3px)] [-webkit-backdrop-filter:blur(3px)]"
+			style={{
+				[isTop ? "top" : "bottom"]: 0,
+				maskImage: isTop ? topFade : bottomFade,
+				WebkitMaskImage: isTop ? topFade : bottomFade,
+			}}
+		/>
+	);
 }
 
 interface EditorScrollContainerProps {
-  ref?: Ref<HTMLDivElement>;
-  children: ReactNode;
+	ref?: Ref<HTMLDivElement>;
+	children: ReactNode;
 }
 
 export function EditorScrollContainer({ ref, children }: EditorScrollContainerProps) {
-  return (
-    <div className="relative h-full">
-      <div
-        ref={ref}
-        className="h-full overflow-y-auto [scrollbar-gutter:stable_both-edges]"
-        style={{
-          maskImage: FADE_MASK,
-          WebkitMaskImage: FADE_MASK,
-          maskComposite: "add",
-          WebkitMaskComposite: "source-over",
-          borderTop: "12px solid transparent",
-          borderBottom: "12px solid transparent",
-          boxSizing: "border-box",
-        }}
-      >
-        {children}
-      </div>
-      <ProgressiveBlur position="top" />
-      <ProgressiveBlur position="bottom" />
-    </div>
-  );
+	return (
+		<div className="relative h-full">
+			<div
+				ref={ref}
+				className="h-full [scrollbar-gutter:stable_both-edges] overflow-y-auto"
+				style={{
+					maskImage: FADE_MASK,
+					WebkitMaskImage: FADE_MASK,
+					maskComposite: "add",
+					WebkitMaskComposite: "source-over",
+					borderTop: "12px solid transparent",
+					borderBottom: "12px solid transparent",
+					boxSizing: "border-box",
+				}}
+			>
+				{children}
+			</div>
+			<ProgressiveBlur position="top" />
+			<ProgressiveBlur position="bottom" />
+		</div>
+	);
 }

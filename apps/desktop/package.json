@@ -1,9 +1,9 @@
 {
 	"name": "@glassrune/desktop",
 	"version": "0.1.0",
+	"private": true,
 	"description": "A macOS markdown editor on Electrobun, ported from Writer Computer",
 	"license": "GPL-3.0-only",
-	"private": true,
 	"type": "module",
 	"scripts": {
 		"icon": "bun scripts/build-icon.ts",

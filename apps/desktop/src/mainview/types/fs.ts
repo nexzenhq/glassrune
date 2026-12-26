@@ -1,48 +1,48 @@
 export interface DirEntry {
-  name: string;
-  path: string;
-  is_dir: boolean;
-  is_markdown: boolean;
-  modified_at: number;
-  /** Creation time in seconds; falls back to `modified_at` where the filesystem has none. */
-  created_at: number;
-  title: string | null;
+	name: string;
+	path: string;
+	is_dir: boolean;
+	is_markdown: boolean;
+	modified_at: number;
+	/** Creation time in seconds; falls back to `modified_at` where the filesystem has none. */
+	created_at: number;
+	title: string | null;
 }
 
 export interface FileContent {
-  path: string;
-  content: string;
-  modified_at: number;
+	path: string;
+	content: string;
+	modified_at: number;
 }
 
 export interface WriteResult {
-  path: string;
-  modified_at: number;
+	path: string;
+	modified_at: number;
 }
 
 export interface WorkspaceInfo {
-  root: string;
-  name: string;
-  file_count: number;
-  epoch: number;
+	root: string;
+	name: string;
+	file_count: number;
+	epoch: number;
 }
 
 export interface SearchResult {
-  path: string;
-  filename: string;
-  relative_path: string;
-  score: number;
-  match_indices: number[];
+	path: string;
+	filename: string;
+	relative_path: string;
+	score: number;
+	match_indices: number[];
 }
 
 export interface ContentSearchResult {
-  path: string;
-  line_number: number;
-  line_content: string;
-  match_ranges: [number, number][];
+	path: string;
+	line_number: number;
+	line_content: string;
+	match_ranges: [number, number][];
 }
 
 export interface IndexStats {
-  file_count: number;
-  duration_ms: number;
+	file_count: number;
+	duration_ms: number;
 }

@@ -10,6 +10,6 @@ import { ensureSyntaxTree } from "@codemirror/language";
  *  empty transaction commits it (the language field re-applies when
  *  `context.tree` has moved), which fires the fields' tree-change rebuild. */
 export function withFullParse(state: EditorState): EditorState {
-  ensureSyntaxTree(state, state.doc.length, 5000);
-  return state.update({}).state;
+	ensureSyntaxTree(state, state.doc.length, 5000);
+	return state.update({}).state;
 }

@@ -12,27 +12,27 @@ import { getWorkspaceChromeMode } from "@/lib/compact-mode";
 // than closing over hook callbacks, so the listener registration can stay
 // stable across renders.
 export const MENU_EVENT_HANDLERS: Record<string, () => void> = {
-  "menu:open-preferences": openPreferences,
+	"menu:open-preferences": openPreferences,
 };
 
 function openPreferences() {
-  const { root, chromeMode } = useWorkspaceStore.getState();
-  if (getWorkspaceChromeMode(root, chromeMode) === "compact-file") return;
+	const { root, chromeMode } = useWorkspaceStore.getState();
+	if (getWorkspaceChromeMode(root, chromeMode) === "compact-file") return;
 
-  useEditorStore
-    .getState()
-    .openOrFocus((tab) => tab.location.kind === "settings", createSettingsTab);
+	useEditorStore
+		.getState()
+		.openOrFocus((tab) => tab.location.kind === "settings", createSettingsTab);
 }
 
 export function useMenuEvents() {
-  useEffect(() => {
-    const unlistens = Object.entries(MENU_EVENT_HANDLERS).map(([event, handler]) =>
-      listen(event, handler),
-    );
-    return () => {
-      for (const p of unlistens) {
-        void p.then((fn) => fn());
-      }
-    };
-  }, []);
+	useEffect(() => {
+		const unlistens = Object.entries(MENU_EVENT_HANDLERS).map(([event, handler]) =>
+			listen(event, handler),
+		);
+		return () => {
+			for (const p of unlistens) {
+				void p.then((fn) => fn());
+			}
+		};
+	}, []);
 }

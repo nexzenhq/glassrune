@@ -14,13 +14,13 @@ import * as tauri from "@/lib/ipc";
 // `activeFilePath` change actually occurs, and registering at module load
 // keeps it exercisable in unit tests.
 useEditorStore.subscribe((state, prev) => {
-  if (state.activeFilePath === prev.activeFilePath) return;
-  if (!state.activeFilePath) return;
+	if (state.activeFilePath === prev.activeFilePath) return;
+	if (!state.activeFilePath) return;
 
-  const { root, chromeMode } = useWorkspaceStore.getState();
-  if (root !== null || chromeMode !== "compact-file") return;
+	const { root, chromeMode } = useWorkspaceStore.getState();
+	if (root !== null || chromeMode !== "compact-file") return;
 
-  tauri.watchStandaloneFile(state.activeFilePath).catch((error) => {
-    console.error("Failed to watch standalone file", error);
-  });
+	tauri.watchStandaloneFile(state.activeFilePath).catch((error) => {
+		console.error("Failed to watch standalone file", error);
+	});
 });

@@ -6,10 +6,13 @@ export type ImageSrcResolver = (src: string) => string;
  *  `<img>` should actually load (Writer maps workspace-relative paths to Tauri
  *  asset URLs). Widgets call `resolveImageSrc` in `toDOM`, so images are
  *  inserted already resolved; no DOM observer is needed. */
-export const imageSrcResolverFacet = Facet.define<ImageSrcResolver, ImageSrcResolver | null>({
-  combine: (values) => values[0] ?? null,
+export const imageSrcResolverFacet = Facet.define<
+	ImageSrcResolver,
+	ImageSrcResolver | null
+>({
+	combine: (values) => values[0] ?? null,
 });
 
 export function resolveImageSrc(state: EditorState, src: string): string {
-  return state.facet(imageSrcResolverFacet)?.(src) ?? src;
+	return state.facet(imageSrcResolverFacet)?.(src) ?? src;
 }

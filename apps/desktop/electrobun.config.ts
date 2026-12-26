@@ -7,7 +7,9 @@ export default {
 		version: "0.1.0",
 		// Writer's bundle fileAssociations (folders are added to Info.plist by
 		// scripts/post-wrap.ts; Electrobun only takes extensions).
-		fileAssociations: [{ ext: ["md", "markdown"], name: "Markdown Document", role: "Editor" }],
+		fileAssociations: [
+			{ ext: ["md", "markdown"], name: "Markdown Document", role: "Editor" },
+		],
 	},
 	runtime: {
 		// macOS: the main window hides on close and the app stays in the Dock.

@@ -6,9 +6,9 @@ import type { WorkspaceChromeMode } from "@/stores/workspace-store";
  * renders workspace chrome, regardless of how `chromeMode` was set.
  */
 export function getWorkspaceChromeMode(
-  root: string | null,
-  chromeMode: WorkspaceChromeMode,
+	root: string | null,
+	chromeMode: WorkspaceChromeMode,
 ): WorkspaceChromeMode {
-  if (root) return "workspace";
-  return chromeMode;
+	if (root) return "workspace";
+	return chromeMode;
 }

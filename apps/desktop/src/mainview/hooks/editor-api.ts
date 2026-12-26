@@ -2,69 +2,69 @@ import { useEditorStore } from "@/stores/editor-store";
 export type { OpenFile, Tab, SessionTab } from "@/stores/editor-store";
 
 export function getOpenFile(path: string) {
-  return useEditorStore.getState().openFiles.get(path) ?? null;
+	return useEditorStore.getState().openFiles.get(path) ?? null;
 }
 
 export function getOpenFiles() {
-  return useEditorStore.getState().openFiles;
+	return useEditorStore.getState().openFiles;
 }
 
 export function getActiveFilePath() {
-  return useEditorStore.getState().activeFilePath;
+	return useEditorStore.getState().activeFilePath;
 }
 
 export function closeFile(path: string) {
-  useEditorStore.getState().closeFile(path);
+	useEditorStore.getState().closeFile(path);
 }
 
 export function closeActiveTab() {
-  useEditorStore.getState().closeActiveTab();
+	useEditorStore.getState().closeActiveTab();
 }
 
 export function markSaved(path: string, diskContent: string) {
-  useEditorStore.getState().markSaved(path, diskContent);
+	useEditorStore.getState().markSaved(path, diskContent);
 }
 
 export function updateContent(path: string, content: string) {
-  useEditorStore.getState().updateContent(path, content);
+	useEditorStore.getState().updateContent(path, content);
 }
 
 export function updateCursorPos(path: string, pos: number) {
-  useEditorStore.getState().updateCursorPos(path, pos);
+	useEditorStore.getState().updateCursorPos(path, pos);
 }
 
 export function updateScrollPos(path: string, pos: number) {
-  useEditorStore.getState().updateScrollPos(path, pos);
+	useEditorStore.getState().updateScrollPos(path, pos);
 }
 
 export function updateFrontmatter(path: string, frontmatter: string | null) {
-  useEditorStore.getState().updateFrontmatter(path, frontmatter);
+	useEditorStore.getState().updateFrontmatter(path, frontmatter);
 }
 
 export function reloadFromDisk(path: string, rawContent: string) {
-  useEditorStore.getState().reloadFromDisk(path, rawContent);
+	useEditorStore.getState().reloadFromDisk(path, rawContent);
 }
 
 export function navigateToFile(path: string) {
-  return useEditorStore.getState().navigateToFile(path);
+	return useEditorStore.getState().navigateToFile(path);
 }
 
 export function renameOpenFile(oldPath: string, newPath: string) {
-  useEditorStore.getState().renameOpenFile(oldPath, newPath);
+	useEditorStore.getState().renameOpenFile(oldPath, newPath);
 }
 
 export function openFileInNewTab(path: string) {
-  return useEditorStore.getState().openFileInNewTab(path);
+	return useEditorStore.getState().openFileInNewTab(path);
 }
 
 export function removePathReferences(path: string) {
-  useEditorStore.getState().removePathReferences(path);
+	useEditorStore.getState().removePathReferences(path);
 }
 
 export function removePathsWithPrefix(prefix: string) {
-  useEditorStore.getState().removePathsWithPrefix(prefix);
+	useEditorStore.getState().removePathsWithPrefix(prefix);
 }
 
 export function rewritePathPrefix(oldPrefix: string, newPrefix: string) {
-  useEditorStore.getState().rewritePathPrefix(oldPrefix, newPrefix);
+	useEditorStore.getState().rewritePathPrefix(oldPrefix, newPrefix);
 }
