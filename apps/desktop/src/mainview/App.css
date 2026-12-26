@@ -149,7 +149,6 @@
      consume CSS vars, so we recreate via stroke= with currentColor and apply
      color: var(--text-icon-muted) on the host. The data-URL fallback here
      still works for the dropdown-arrow background-image path. */
-	--select-chevron: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='gray' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M3 4.5l3 3 3-3'/></svg>");
 
 	--chrome-control-height: 32px;
 	--chrome-control-padding: 12px;
@@ -212,10 +211,13 @@
 	);
 }
 
-/* App-wide focus indicator for keyboard navigation */
-:focus-visible {
-	outline: 2px solid var(--accent, rgba(100, 149, 237, 0.7));
-	outline-offset: -2px;
+/* App-wide focus indicator for keyboard navigation. In the base layer, so
+   `outline-*` utilities can adjust it. */
+@layer base {
+	:focus-visible {
+		outline: 2px solid var(--accent, rgba(100, 149, 237, 0.7));
+		outline-offset: -2px;
+	}
 }
 
 /* Remove focus-visible on CodeMirror — it manages its own cursor */
@@ -224,8 +226,6 @@
 [data-document-header] textarea:focus-visible,
 [data-frontmatter] input:focus-visible,
 [data-settings-panel] input:focus-visible,
-[data-settings-panel] select:focus-visible,
-[data-settings-panel] button:focus-visible,
 [data-search-overlay] input:focus-visible,
 [data-search-overlay] button:focus-visible,
 /* A modal card takes focus programmatically so it can handle Escape; the ring
@@ -303,21 +303,12 @@ body.tree-dragging [data-tree-path] {
 	pointer-events: none;
 }
 
-/* cmdk command palette */
-[cmdk-overlay] {
-	position: fixed;
-	inset: 0;
-	background: transparent;
-	z-index: 100;
-}
-
-/* Floating card surface — shared by `<SurfaceCard>` (section-rail popover,
-   editor search overlay) and cmdk's library-rendered `[cmdk-dialog]`. The
+/* Floating card surface, shared by `<SurfaceCard>` (section-rail popover,
+   editor search overlay) and the popups in `components/ui`. The
    `::before` layer paints `--bg-base` at 55% so the card reads opaque enough
    while the backdrop-blur still picks up editor content behind. Establish a
    stacking context (`isolation: isolate`) so the under-layer stays inside. */
-.surface-card,
-[cmdk-dialog] {
+.surface-card {
 	background: var(--surface-card);
 	backdrop-filter: blur(16px);
 	-webkit-backdrop-filter: blur(16px);
@@ -327,8 +318,7 @@ body.tree-dragging [data-tree-path] {
 	isolation: isolate;
 }
 
-.surface-card::before,
-[cmdk-dialog]::before {
+.surface-card::before {
 	content: "";
 	position: absolute;
 	inset: 0;
@@ -547,63 +537,6 @@ body.tree-dragging [data-tree-path] {
 	background: color-mix(in srgb, var(--bg-base) 70%, transparent);
 	z-index: -1;
 	pointer-events: none;
-}
-
-[cmdk-dialog] {
-	position: fixed;
-	top: 16%;
-	left: 50%;
-	transform: translateX(-50%);
-	width: min(560px, 90vw);
-	z-index: 101;
-	overflow: hidden;
-}
-
-[cmdk-input] {
-	width: 100%;
-	padding: 14px 16px;
-	border: none;
-	border-bottom: 1px solid var(--line-subtler);
-	background: transparent;
-	color: var(--text-secondary);
-	font-size: 13px;
-	font-family: inherit;
-	letter-spacing: -0.02em;
-	outline: none;
-}
-
-[cmdk-list] {
-	max-height: 320px;
-	overflow: auto;
-	padding: 6px;
-	scrollbar-gutter: stable;
-}
-
-[cmdk-group-heading] {
-	padding: 6px 10px;
-	font-size: 11px;
-	color: var(--text-muted);
-	user-select: none;
-}
-
-[cmdk-item] {
-	padding: 10px 12px;
-	border-radius: 10px;
-
-	font-size: 13px;
-	color: var(--text-secondary);
-	letter-spacing: -0.02em;
-	user-select: none;
-}
-
-[cmdk-item][data-selected="true"] {
-	background: var(--surface-subtle);
-}
-
-[cmdk-empty] {
-	padding: 8px 12px;
-	font-size: 13px;
-	color: var(--text-muted);
 }
 
 /* Quit-shortcut hint (`QuitHoldOverlay`): a floating card shaped as a pill,

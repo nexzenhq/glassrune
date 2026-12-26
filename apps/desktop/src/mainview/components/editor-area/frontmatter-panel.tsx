@@ -1,5 +1,6 @@
 import { useCallback, useRef, type FocusEvent, type KeyboardEvent } from "react";
 import { useFrontmatterEntries } from "./use-frontmatter-entries";
+import { Button } from "@/components/ui/button";
 import type { YamlEntry } from "@/lib/yaml-entries";
 
 interface FrontmatterPanelProps {
@@ -86,11 +87,12 @@ function FrontmatterRow({
 				className="min-w-0 flex-1 bg-transparent text-[13px] leading-[1.15] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] placeholder:opacity-70"
 			/>
 
-			<button
-				type="button"
+			<Button
 				onClick={() => onRemove(index)}
 				aria-label="Remove property"
-				className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[var(--text-icon-muted)] opacity-0 transition-opacity group-hover:opacity-100 hover:text-[var(--text-primary)]"
+				variant="text"
+				size="icon-xs"
+				className="text-[var(--text-icon-muted)] opacity-0 transition-opacity group-hover:opacity-100"
 				tabIndex={-1}
 			>
 				<svg width="10" height="10" viewBox="0 0 10 10" fill="none">
@@ -101,7 +103,7 @@ function FrontmatterRow({
 						strokeLinecap="round"
 					/>
 				</svg>
-			</button>
+			</Button>
 		</div>
 	);
 }
@@ -150,10 +152,11 @@ export function FrontmatterPanel({ filePath }: FrontmatterPanelProps) {
 			</div>
 
 			<div className="flex items-center gap-4 pt-1">
-				<button
-					type="button"
+				<Button
 					onClick={addEntry}
-					className="flex items-center gap-1 text-[13px] leading-[1.15] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
+					variant="text"
+					size="inline"
+					className="gap-1 leading-[1.15]"
 				>
 					<svg width="12" height="12" viewBox="0 0 12 12" fill="none">
 						<path
@@ -164,7 +167,7 @@ export function FrontmatterPanel({ filePath }: FrontmatterPanelProps) {
 						/>
 					</svg>
 					Add property
-				</button>
+				</Button>
 			</div>
 		</div>
 	);

@@ -11,6 +11,7 @@ import {
 import { EditorArea } from "./editor-area";
 import { CompactRecentsList } from "./compact-recents-list";
 import { ScrollFade } from "@/components/scroll-fade";
+import { Button } from "@/components/ui/button";
 import {
 	useActiveFilePath,
 	useCanNavigateBack,
@@ -503,17 +504,18 @@ interface CompactNavButtonProps {
 
 function CompactNavButton({ label, glyph, disabled, onClick }: CompactNavButtonProps) {
 	return (
-		<button
-			type="button"
+		<Button
 			aria-label={label}
 			title={label}
 			disabled={disabled}
 			onMouseDown={(event) => event.preventDefault()}
 			onClick={onClick}
-			className="flex h-[var(--chrome-control-height)] w-7 items-center justify-center rounded-lg text-base text-[var(--text-icon-muted)] transition-colors enabled:hover:bg-[var(--surface-subtle)] enabled:hover:text-[var(--text-secondary)] disabled:opacity-30"
+			variant="ghost"
+			size="icon"
+			className="w-7 rounded-lg text-base text-[var(--text-icon-muted)]"
 		>
 			{glyph}
-		</button>
+		</Button>
 	);
 }
 

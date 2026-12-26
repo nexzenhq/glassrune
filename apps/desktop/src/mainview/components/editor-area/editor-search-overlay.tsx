@@ -20,6 +20,8 @@ import {
 	useEditorSearchStore,
 } from "./editor-search-store";
 import { SurfaceCard } from "@/components/surface-card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 interface MatchInfo {
 	current: number;
@@ -173,15 +175,14 @@ export function EditorSearchOverlay() {
 							strokeWidth={2}
 						/>
 					</span>
-					<input
+					<Input
 						ref={findInputRef}
-						type="text"
 						value={query}
 						onChange={(e) => onQueryChange(e.target.value)}
 						onKeyDown={onFindKeyDown}
 						placeholder="Find"
 						aria-label="Find"
-						className="h-[var(--chrome-control-height)] w-full rounded-lg bg-[var(--surface-input)] pr-16 pl-[34px] text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus-visible:outline-none"
+						className="h-[var(--chrome-control-height)] w-full pr-16 pl-[34px] text-[var(--text-primary)]"
 					/>
 					{matchInfo && query && (
 						<span
@@ -194,92 +195,78 @@ export function EditorSearchOverlay() {
 						</span>
 					)}
 				</div>
-				<IconButton label="Previous match" onClick={actions.prev}>
+				<Button
+					variant="ghost"
+					size="icon"
+					aria-label="Previous match"
+					title="Previous match"
+					onClick={actions.prev}
+				>
 					<HugeiconsIcon
 						icon={ArrowUp01Icon}
 						size={14}
 						color="currentColor"
 						strokeWidth={2}
 					/>
-				</IconButton>
-				<IconButton label="Next match" onClick={actions.next}>
+				</Button>
+				<Button
+					variant="ghost"
+					size="icon"
+					aria-label="Next match"
+					title="Next match"
+					onClick={actions.next}
+				>
 					<HugeiconsIcon
 						icon={ArrowDown01Icon}
 						size={14}
 						color="currentColor"
 						strokeWidth={2}
 					/>
-				</IconButton>
-				<button
-					type="button"
+				</Button>
+				<Button
 					onClick={() => setShowReplace((v) => !v)}
 					aria-pressed={showReplace}
 					aria-label="Toggle replace"
-					className={`h-[var(--chrome-control-height)] shrink-0 rounded-md px-2 text-[12px] tracking-tight transition-colors ${
-						showReplace
-							? "bg-[var(--surface-selected)] text-[var(--text-primary)]"
-							: "text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-secondary)]"
-					}`}
+					variant="ghost"
+					size="sm"
+					className="px-2 tracking-tight aria-pressed:bg-[var(--surface-selected)] aria-pressed:text-[var(--text-primary)]"
 				>
 					Replace
-				</button>
-				<IconButton label="Close" onClick={actions.doClose}>
+				</Button>
+				<Button
+					variant="ghost"
+					size="icon"
+					aria-label="Close"
+					title="Close"
+					onClick={actions.doClose}
+				>
 					<HugeiconsIcon
 						icon={Cancel01Icon}
 						size={14}
 						color="currentColor"
 						strokeWidth={2}
 					/>
-				</IconButton>
+				</Button>
 			</div>
 
 			{showReplace && (
 				<div className="mt-1.5 flex items-center gap-1.5 pl-7">
-					<input
-						type="text"
+					<Input
 						value={replaceText}
 						onChange={(e) => onReplaceTextChange(e.target.value)}
 						onKeyDown={onReplaceKeyDown}
 						placeholder="Replace"
 						aria-label="Replace"
-						className="h-[var(--chrome-control-height)] min-w-0 flex-1 rounded-lg bg-[var(--surface-input)] px-2 text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus-visible:outline-none"
+						className="h-[var(--chrome-control-height)] w-auto min-w-0 flex-1 px-2 text-[var(--text-primary)]"
 					/>
-					<button
-						type="button"
-						onClick={actions.doReplace}
-						className="h-[var(--chrome-control-height)] shrink-0 rounded-md px-2.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]"
-					>
+					<Button onClick={actions.doReplace} variant="ghost" size="sm">
 						Replace
-					</button>
-					<button
-						type="button"
-						onClick={actions.doReplaceAll}
-						className="h-[var(--chrome-control-height)] shrink-0 rounded-md bg-[var(--accent)] px-2.5 text-[12px] font-medium text-white hover:opacity-90"
-					>
+					</Button>
+					<Button onClick={actions.doReplaceAll} variant="accent" size="sm">
 						All
-					</button>
+					</Button>
 				</div>
 			)}
 		</SurfaceCard>
-	);
-}
-
-interface IconButtonProps {
-	label: string;
-	onClick: () => void;
-	children: React.ReactNode;
-}
-
-function IconButton({ label, onClick, children }: IconButtonProps) {
-	return (
-		<button
-			type="button"
-			onClick={onClick}
-			aria-label={label}
-			title={label}
-			className="flex h-[var(--chrome-control-height)] w-[var(--chrome-control-height)] shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-secondary)]"
-		>
-			{children}
-		</button>
 	);
 }

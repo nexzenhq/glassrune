@@ -60,6 +60,7 @@ Paths are relative to `apps/desktop`.
 
 - `src/bun/` is the main process. `src/bun/backend/` has the file system, watcher, index, settings and session services.
 - `src/mainview/` is the webview. `components/editor-area/` wires up CodeMirror, and `lib/prosemark-core/` holds the markdown extensions.
+- `src/mainview/components/ui/` holds our own components, built on Base UI (`@base-ui/react`) the way shadcn does it. Use them for buttons, inputs, selects, switches, sliders and dialogs instead of raw elements. Add one when a screen needs it, not before.
 - `src/mainview/stores/` holds the Zustand stores, and `hooks/` holds the APIs that components use to reach them.
 - `src/mainview/lib/native.ts` and `lib/ipc.ts` are the only places the webview talks to the main process.
 - `native/macos/` is Objective-C compiled by `scripts/build-native.ts` before each build.

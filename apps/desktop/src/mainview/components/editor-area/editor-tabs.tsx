@@ -16,6 +16,7 @@ import {
 	type Tab,
 } from "@/hooks/use-tabs";
 import { ScrollFade } from "@/components/scroll-fade";
+import { Button } from "@/components/ui/button";
 import { useScrollActiveTabIntoView } from "@/hooks/use-scroll-active-tab-into-view";
 import { useEditorStore } from "@/stores/editor-store";
 import { getRelativePath } from "@/lib/paths";
@@ -85,17 +86,18 @@ function EditorTabButton({
 				className="pointer-events-none absolute inset-y-0 right-0 flex translate-x-full items-center justify-end pr-1 opacity-0 group-hover:translate-x-0 group-hover:opacity-100"
 				style={{ width: 40 }}
 			>
-				<button
-					type="button"
+				<Button
 					onClick={(event) => {
 						event.stopPropagation();
 						onClose(tab.id);
 					}}
-					className="pointer-events-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[13px] leading-none text-[var(--text-icon-muted)] hover:text-[var(--text-secondary)]"
+					variant="text"
+					size="icon-xs"
+					className="pointer-events-auto text-[var(--text-icon-muted)]"
 					aria-label={`Close ${title}`}
 				>
 					×
-				</button>
+				</Button>
 			</div>
 		</div>
 	);
@@ -162,28 +164,30 @@ export function EditorTabs() {
 			}}
 		>
 			<div className="electrobun-webkit-app-region-no-drag flex shrink-0 items-center gap-0.5">
-				<button
-					type="button"
+				<Button
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={() => void navigateBack()}
 					disabled={!canNavigateBack}
-					className="flex h-[var(--chrome-control-height)] w-7 items-center justify-center rounded-lg text-base text-[var(--text-icon-muted)] transition-colors enabled:hover:bg-[var(--surface-subtle)] enabled:hover:text-[var(--text-secondary)] disabled:opacity-30"
+					variant="ghost"
+					size="icon"
+					className="w-7 rounded-lg text-base text-[var(--text-icon-muted)]"
 					title="Back"
 					aria-label="Back"
 				>
 					←
-				</button>
-				<button
-					type="button"
+				</Button>
+				<Button
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={() => void navigateForward()}
 					disabled={!canNavigateForward}
-					className="flex h-[var(--chrome-control-height)] w-7 items-center justify-center rounded-lg text-base text-[var(--text-icon-muted)] transition-colors enabled:hover:bg-[var(--surface-subtle)] enabled:hover:text-[var(--text-secondary)] disabled:opacity-30"
+					variant="ghost"
+					size="icon"
+					className="w-7 rounded-lg text-base text-[var(--text-icon-muted)]"
 					title="Forward"
 					aria-label="Forward"
 				>
 					→
-				</button>
+				</Button>
 			</div>
 
 			<div className="relative flex min-w-0 flex-1 items-center">
@@ -214,15 +218,16 @@ export function EditorTabs() {
 						})}
 					</div>
 				</ScrollFade>
-				<button
-					type="button"
+				<Button
 					onClick={openNewTab}
-					className="electrobun-webkit-app-region-no-drag ml-1 flex h-[var(--chrome-control-height)] w-9 shrink-0 items-center justify-center rounded-lg text-base text-[var(--text-icon-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text-secondary)]"
+					variant="ghost"
+					size="icon"
+					className="electrobun-webkit-app-region-no-drag ml-1 w-9 rounded-lg text-base text-[var(--text-icon-muted)]"
 					title="New tab"
 					aria-label="New tab"
 				>
 					+
-				</button>
+				</Button>
 			</div>
 		</div>
 	);
