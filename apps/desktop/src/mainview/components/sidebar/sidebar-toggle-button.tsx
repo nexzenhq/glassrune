@@ -1,9 +1,9 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import { useSidebar } from "@/hooks/use-sidebar";
-import { detectPlatform } from "@/lib/platform";
+import { shortcutHint } from "@/lib/platform";
 
-const SHORTCUT_HINT = detectPlatform() === "macos" ? "⌘B" : "Ctrl+B";
+const SHORTCUT_HINT = shortcutHint("B");
 
 export function SidebarToggleButton() {
 	const { isSidebarVisible, toggleSidebar } = useSidebar();

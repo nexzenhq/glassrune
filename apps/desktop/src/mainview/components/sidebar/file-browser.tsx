@@ -3,6 +3,7 @@ import { Search01Icon } from "@hugeicons/core-free-icons";
 import { useOpenCommandPalette } from "@/hooks/use-command-palette";
 import { useBooleanSetting } from "@/hooks/use-settings";
 import { ScrollFade } from "@/components/scroll-fade";
+import { shortcutHint } from "@/lib/platform";
 import { SidebarNavigator } from "./sidebar-navigator";
 
 interface FileBrowserProps {
@@ -51,7 +52,7 @@ export function FileBrowser({
 						</span>
 						Search
 						<kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[11px] text-current">
-							⌘<span className="ml-0.5">P</span>
+							{shortcutHint("P")}
 						</kbd>
 					</button>
 				</div>

@@ -11,6 +11,9 @@ export function detectPlatform(): Platform {
 
 const isMac = detectPlatform() === "macos";
 
+/** Shortcut hint for the platform's main modifier: `⌘P` on macOS, `Ctrl+P` elsewhere. */
+export const shortcutHint = (key: string) => (isMac ? `⌘${key}` : `Ctrl+${key}`);
+
 /** macOS draws its traffic lights over the page. Elsewhere the page draws its
  *  own window buttons (components/window-controls.tsx). */
 export const HAS_WINDOW_CONTROLS = !isMac;

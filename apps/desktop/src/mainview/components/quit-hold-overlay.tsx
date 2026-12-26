@@ -4,9 +4,9 @@ import {
 	readQuitHint,
 	subscribeQuitHint,
 } from "@/hooks/use-quit-shortcut";
-import { detectPlatform } from "@/lib/platform";
+import { shortcutHint } from "@/lib/platform";
 
-const SHORTCUT = detectPlatform() === "macos" ? "⌘Q" : "Ctrl+Q";
+const SHORTCUT = shortcutHint("Q");
 
 /** Centered glass pill shown while the quit shortcut is guarded. In hold mode
  *  an accent fill sweeps left to right over the hold duration. */
