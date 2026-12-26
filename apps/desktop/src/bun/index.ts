@@ -164,13 +164,18 @@ ContextMenu.on("context-menu-clicked", (event) => {
 	contextMenuOwner?.(action);
 });
 
-/** A native dialog. macOS never shows `detail`, so it goes into the message. */
+/** A native dialog. macOS never shows `detail`, so there it goes into the message.
+ *  Windows shows the message as a heading and `detail` as the text below it. */
 const showDialog = ({
 	message,
 	detail,
 	...options
 }: Parameters<typeof Utils.showMessageBox>[0] & { message: string; detail: string }) =>
-	Utils.showMessageBox({ ...options, message: `${message}\n\n${detail}` });
+	Utils.showMessageBox(
+		isMac
+			? { ...options, message: `${message}\n\n${detail}` }
+			: { ...options, message, detail },
+	);
 
 /** Some edits did not reach the disk. True when the user gives them up. */
 async function confirmDiscard(action: "Close" | "Quit") {
