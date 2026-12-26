@@ -5,9 +5,10 @@
 //   bun run icon path/to/new-icon.svg  # use your SVG; it is copied to assets/icon/icon.svg
 //
 // Outputs (wired up in electrobun.config.ts):
-//   assets/icon/icon.iconset/  macOS: build.mac.icons, compiled to .icns by the build
-//   assets/icon/icon.png       Windows (build.win.icon, converted to .ico by Hutch)
-//                              and Linux (build.linux.icon), 1024x1024
+//   assets/icon/icon.iconset/  macOS: build.mac.icons, compiled to .icns by the build.
+//                              Windows uses its icon_256x256.png (build.win.icon,
+//                              converted to .ico by Hutch, which caps at 256x256)
+//   assets/icon/icon.png       Linux (build.linux.icon), 1024x1024
 //
 // The SVG should be square (1024x1024 is ideal). For macOS, follow Apple's
 // grid: the tile sits ~100px inside the canvas with transparent corners, so it

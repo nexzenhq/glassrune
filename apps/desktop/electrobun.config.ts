@@ -50,7 +50,8 @@ export default {
 		},
 		win: {
 			bundleCEF: false,
-			icon: "assets/icon/icon.png",
+			// The .ico conversion takes at most 256x256.
+			icon: "assets/icon/icon.iconset/icon_256x256.png",
 		},
 	},
 } satisfies ElectrobunConfig;
