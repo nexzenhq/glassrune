@@ -1,4 +1,9 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 
 interface SidebarSectionBaseProps {
 	title: string;
@@ -20,32 +25,19 @@ export function SidebarSection({
 	collapsed,
 	onCollapsedChange,
 }: SidebarSectionProps) {
-	const [internalCollapsed, setInternalCollapsed] = useState(false);
-	const isCollapsed = collapsed ?? internalCollapsed;
-
-	const toggleCollapsed = () => {
-		const next = !isCollapsed;
-		if (onCollapsedChange) {
-			onCollapsedChange(next);
-		} else {
-			setInternalCollapsed(next);
-		}
-	};
-
 	return (
-		<section className="flex flex-col gap-1" aria-label={title}>
-			<button
-				type="button"
-				aria-expanded={!isCollapsed}
-				onClick={toggleCollapsed}
-				className={`${SIDEBAR_SECTION_LABEL_CLASS} hover:opacity-100`}
-			>
+		<Collapsible
+			open={collapsed === undefined ? undefined : !collapsed}
+			defaultOpen
+			onOpenChange={(open) => onCollapsedChange?.(!open)}
+			render={<section aria-label={title} />}
+			className="flex flex-col gap-1"
+		>
+			<CollapsibleTrigger className={`${SIDEBAR_SECTION_LABEL_CLASS} hover:opacity-100`}>
 				<span>{title}</span>
 				<span
 					aria-hidden="true"
-					className={`flex h-3 w-3 items-center justify-center transition-transform duration-150 ease-out ${
-						isCollapsed ? "" : "rotate-90"
-					}`}
+					className="flex h-3 w-3 items-center justify-center transition-transform duration-150 ease-out group-data-panel-open:rotate-90"
 				>
 					<svg width="12" height="12" viewBox="0 0 12 12" fill="none">
 						<path
@@ -57,9 +49,9 @@ export function SidebarSection({
 						/>
 					</svg>
 				</span>
-			</button>
-			{!isCollapsed && children}
-		</section>
+			</CollapsibleTrigger>
+			<CollapsibleContent className="flex flex-col gap-1">{children}</CollapsibleContent>
+		</Collapsible>
 	);
 }
 

@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, File02Icon } from "@hugeicons/core-free-icons";
+import { Button } from "@/components/ui/button";
 import { useGlobalRecentFiles } from "@/hooks/use-global-recent-files";
 import { useActiveFilePath } from "@/hooks/use-tabs";
 import { getFileStem } from "@/lib/paths";
@@ -99,11 +100,12 @@ function RecentFileRow({ entry, isActive, onOpen, onRemove }: RecentFileRowProps
 					</span>
 				</span>
 			</button>
-			<button
-				type="button"
+			<Button
 				aria-label={`Remove ${label} from recents`}
 				onClick={() => onRemove(entry.path)}
-				className="absolute top-1/2 right-2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-[var(--text-icon-muted)] opacity-0 transition-opacity group-hover:opacity-100 hover:bg-[var(--surface-elevated)] hover:text-[var(--fg-base)] focus-visible:opacity-100"
+				variant="text"
+				size="icon-xs"
+				className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md text-[var(--text-icon-muted)] opacity-0 transition-opacity group-hover:opacity-100 hover:bg-[var(--surface-elevated)] focus-visible:opacity-100"
 			>
 				<HugeiconsIcon
 					icon={Cancel01Icon}
@@ -111,7 +113,7 @@ function RecentFileRow({ entry, isActive, onOpen, onRemove }: RecentFileRowProps
 					color="currentColor"
 					strokeWidth={2}
 				/>
-			</button>
+			</Button>
 		</div>
 	);
 }

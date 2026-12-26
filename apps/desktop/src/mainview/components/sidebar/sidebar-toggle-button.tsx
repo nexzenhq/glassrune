@@ -1,5 +1,6 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
+import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/hooks/use-sidebar";
 import { shortcutHint } from "@/lib/platform";
 
@@ -9,13 +10,14 @@ export function SidebarToggleButton() {
 	const { isSidebarVisible, toggleSidebar } = useSidebar();
 
 	return (
-		<button
-			type="button"
+		<Button
 			onClick={toggleSidebar}
 			aria-label={isSidebarVisible ? "Hide sidebar" : "Show sidebar"}
 			aria-keyshortcuts="Meta+B Control+B"
 			title={`${isSidebarVisible ? "Hide sidebar" : "Show sidebar"} (${SHORTCUT_HINT})`}
-			className="group pointer-events-auto flex h-7 w-7 items-center justify-center rounded-md text-[var(--fg-base)] transition-colors hover:bg-[var(--surface-subtle)] hover:transition-none"
+			variant="ghost"
+			size="icon"
+			className="group pointer-events-auto size-7 text-[var(--fg-base)] hover:transition-none"
 		>
 			<span className="opacity-60 transition-opacity group-hover:opacity-100 group-hover:transition-none">
 				<HugeiconsIcon
@@ -25,6 +27,6 @@ export function SidebarToggleButton() {
 					strokeWidth={2}
 				/>
 			</span>
-		</button>
+		</Button>
 	);
 }

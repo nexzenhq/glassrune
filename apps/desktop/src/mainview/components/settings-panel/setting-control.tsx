@@ -1,7 +1,19 @@
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NumberField } from "@/components/ui/number-field";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import type { SettingDef } from "@/lib/settings-schema";
+import { cn } from "@/lib/utils";
 import { FontControl } from "./font-control";
 import { SelectControl } from "./select-control";
+
+interface ControlProps<T> {
+	label: string;
+	value: T;
+	onChange: (value: T) => void;
+}
 
 interface SettingControlProps {
 	def: SettingDef;
@@ -11,63 +23,28 @@ interface SettingControlProps {
 	isModified: boolean;
 }
 
-function BooleanControl({
-	value,
-	onChange,
-}: {
-	value: boolean;
-	onChange: (v: boolean) => void;
-}) {
+function NumberControl({ label, value, onChange }: ControlProps<number>) {
+	// Like StringControl: typing stays local, so a half-typed width never applies.
+	const [draft, setDraft] = useState<number | null>();
 	return (
-		<button
-			type="button"
-			onClick={() => onChange(!value)}
-			role="switch"
-			aria-checked={value}
-			aria-label="Toggle setting"
-			className="relative h-5 w-9 rounded-full transition-colors duration-200"
-			style={{
-				backgroundColor: value ? "var(--link-color)" : "var(--border-color)",
+		<NumberField
+			aria-label={label}
+			value={draft === undefined ? value : draft}
+			onValueChange={setDraft}
+			onValueCommitted={(next) => {
+				if (next !== null && next !== value) onChange(next);
+				setDraft(undefined);
 			}}
-		>
-			<span
-				className="absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white transition-transform duration-200 ease-out"
-				style={{ transform: value ? "translateX(16px)" : "translateX(0)" }}
-			/>
-		</button>
-	);
-}
-
-function NumberControl({
-	value,
-	onChange,
-}: {
-	value: number;
-	onChange: (v: number) => void;
-}) {
-	return (
-		<input
-			type="number"
-			value={value}
-			aria-label="Number value"
-			onChange={(e) => {
-				const n = parseFloat(e.target.value);
-				if (!Number.isNaN(n)) onChange(n);
-			}}
-			className="h-9 w-28 rounded-lg border border-transparent bg-[var(--surface-input)] px-3 font-[inherit] text-[13px] text-[var(--text-secondary)] outline-none focus:border-[var(--focus-border)] focus-visible:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 		/>
 	);
 }
 
 function StringControl({
+	label,
 	value,
 	placeholder,
 	onChange,
-}: {
-	value: string;
-	placeholder?: string;
-	onChange: (v: string) => void;
-}) {
+}: ControlProps<string> & { placeholder?: string }) {
 	// A non-null draft belongs to the active edit. External persistence updates
 	// remain visible when idle, but cannot replace newer typing after a commit.
 	const [draft, setDraft] = useState<string | null>(null);
@@ -79,42 +56,22 @@ function StringControl({
 	};
 
 	return (
-		<input
-			type="text"
+		<Input
 			value={displayedValue}
 			placeholder={placeholder}
-			aria-label="Text value"
+			aria-label={label}
 			onChange={(e) => setDraft(e.target.value)}
 			onBlur={commit}
 			onKeyDown={(e) => {
 				if (e.key === "Enter") e.currentTarget.blur();
 			}}
-			className="h-9 w-64 rounded-lg border border-transparent bg-[var(--surface-input)] px-3 font-[inherit] text-[13px] text-[var(--text-secondary)] outline-none focus:border-[var(--focus-border)] focus-visible:outline-none"
 		/>
 	);
 }
 
-function EnumControl({
-	value,
-	options,
-	onChange,
-}: {
-	value: string;
-	options: string[];
-	onChange: (v: string) => void;
-}) {
-	return <SelectControl value={value} options={options} onChange={onChange} />;
-}
-
 const HEX_RE = /^#([0-9a-f]{6}|[0-9a-f]{3})$/i;
 
-function ColorControl({
-	value,
-	onChange,
-}: {
-	value: string;
-	onChange: (v: string) => void;
-}) {
+function ColorControl({ label, value, onChange }: ControlProps<string>) {
 	// Local text state so the user can type intermediate invalid hex while editing.
 	// Callers key this component on `value` so an external value change remounts it
 	// and resets `text` to the new value.
@@ -142,14 +99,14 @@ function ColorControl({
 					type="color"
 					value={swatch}
 					onChange={(e) => onChange(e.target.value.toUpperCase())}
-					aria-label="Pick color"
+					aria-label={`${label} picker`}
 					className="absolute inset-0 cursor-pointer opacity-0"
 				/>
 			</span>
 			<input
 				type="text"
 				value={text}
-				aria-label="Hex color value"
+				aria-label={label}
 				onChange={(e) => setText(e.target.value)}
 				onBlur={(e) => commit(e.target.value)}
 				onKeyDown={(e) => {
@@ -163,29 +120,22 @@ function ColorControl({
 }
 
 function RangeControl({
+	label,
 	value,
 	min,
 	max,
 	step,
 	onChange,
-}: {
-	value: number;
-	min: number;
-	max: number;
-	step: number;
-	onChange: (v: number) => void;
-}) {
+}: ControlProps<number> & { min: number; max: number; step: number }) {
 	return (
-		<div className="flex items-center gap-3">
-			<input
-				type="range"
+		<div className="flex h-9 items-center gap-3">
+			<Slider
 				min={min}
 				max={max}
 				step={step}
 				value={value}
-				aria-label="Range value"
-				onChange={(e) => onChange(Number(e.target.value))}
-				className="h-1 w-44 appearance-none rounded-full bg-[var(--surface-subtle)] accent-[var(--accent)] [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow"
+				aria-label={label}
+				onValueChange={onChange}
 			/>
 			<span className="w-10 shrink-0 text-right text-[13px] text-[var(--text-muted)] tabular-nums">
 				{Math.round(value)}
@@ -194,13 +144,7 @@ function RangeControl({
 	);
 }
 
-function ListControl({
-	value,
-	onChange,
-}: {
-	value: string[];
-	onChange: (v: string[]) => void;
-}) {
+function ListControl({ label, value, onChange }: ControlProps<string[]>) {
 	function handleRemove(index: number) {
 		onChange(value.filter((_, i) => i !== index));
 	}
@@ -220,30 +164,28 @@ function ListControl({
 			{value.map((item, i) => (
 				// eslint-disable-next-line react-doctor/no-array-index-as-key -- positional string[] (may be empty/duplicated) bound to controlled inputs by position; a value-derived key would collide on dupes and remount inputs on each keystroke.
 				<div key={i} className="flex items-center gap-1">
-					<input
-						type="text"
+					<Input
 						value={item}
-						aria-label={`List item ${i + 1}`}
+						aria-label={`${label} ${i + 1}`}
 						onChange={(e) => handleChange(i, e.target.value)}
-						className="h-9 w-64 rounded-lg border border-transparent bg-[var(--surface-input)] px-3 font-[inherit] text-[13px] text-[var(--text-secondary)] outline-none focus:border-[var(--focus-border)] focus-visible:outline-none"
 					/>
-					<button
-						type="button"
+					<Button
+						variant="text"
+						size="icon-xs"
 						onClick={() => handleRemove(i)}
-						aria-label="Remove item"
-						className="pointer-events-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[13px] leading-none text-[var(--text-icon-muted)] hover:text-[var(--text-secondary)]"
+						aria-label={`Remove ${item || `item ${i + 1}`}`}
 					>
 						×
-					</button>
+					</Button>
 				</div>
 			))}
-			<button
-				type="button"
+			<Button
+				variant="text"
 				onClick={handleAdd}
-				className="mr-6 flex h-9 w-64 items-center justify-center rounded-lg border border-dashed border-[var(--line-subtle)] text-[13px] text-[var(--text-muted)] transition-colors hover:border-[var(--text-muted)] hover:text-[var(--text-primary)]"
+				className="mr-6 h-9 w-64 border border-dashed border-[var(--line-subtle)] py-0 hover:border-[var(--text-muted)]"
 			>
 				+ Add
-			</button>
+			</Button>
 		</div>
 	);
 }
@@ -260,14 +202,22 @@ function Control({
 	value: unknown;
 	onChange: (value: unknown) => void | Promise<void>;
 }) {
+	const { label } = def;
 	switch (def.type) {
 		case "boolean":
-			return <BooleanControl value={value as boolean} onChange={onChange} />;
+			return (
+				<Switch
+					aria-label={label}
+					checked={value as boolean}
+					onCheckedChange={(checked) => void onChange(checked)}
+				/>
+			);
 		case "number":
-			return <NumberControl value={value as number} onChange={onChange} />;
+			return <NumberControl label={label} value={value as number} onChange={onChange} />;
 		case "string":
 			return (
 				<StringControl
+					label={label}
 					value={value as string}
 					placeholder={def.placeholder}
 					onChange={onChange}
@@ -277,21 +227,34 @@ function Control({
 			return <FontControl def={def} value={value as string} onChange={onChange} />;
 		case "enum":
 			return (
-				<EnumControl
+				<SelectControl
+					label={label}
 					value={value as string}
 					options={def.options ?? []}
 					onChange={onChange}
 				/>
 			);
 		case "list":
-			return <ListControl value={(value as string[]) ?? []} onChange={onChange} />;
+			return (
+				<ListControl
+					label={label}
+					value={(value as string[]) ?? []}
+					onChange={onChange}
+				/>
+			);
 		case "color":
 			return (
-				<ColorControl key={value as string} value={value as string} onChange={onChange} />
+				<ColorControl
+					key={value as string}
+					label={label}
+					value={value as string}
+					onChange={onChange}
+				/>
 			);
 		case "range":
 			return (
 				<RangeControl
+					label={label}
 					value={value as number}
 					min={def.min ?? 0}
 					max={def.max ?? 100}
@@ -322,17 +285,18 @@ export function SettingControl({
 				)}
 			</div>
 			<div className="flex shrink-0 items-center gap-2">
-				<button
-					type="button"
+				<Button
+					variant="ghost"
 					onClick={onReset}
-					tabIndex={isModified ? 0 : -1}
-					className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-subtle-strong)] hover:text-[var(--text-primary)] ${
-						isModified ? "" : "pointer-events-none invisible"
-					}`}
+					className={cn(
+						"rounded-full px-2 py-0.5 text-[11px]",
+						!isModified && "invisible",
+					)}
 					title="Reset to default"
+					aria-label={`Reset ${def.label} to default`}
 				>
 					Reset
-				</button>
+				</Button>
 				<Control def={def} value={value} onChange={onChange} />
 			</div>
 		</div>

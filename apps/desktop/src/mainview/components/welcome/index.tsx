@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useWorkspace } from "@/hooks/use-workspace";
 import * as tauri from "@/lib/ipc";
 import { getParentDir } from "@/lib/paths";
@@ -30,20 +31,10 @@ export function WelcomeScreen() {
 				</p>
 
 				<div className="flex items-center justify-center gap-3">
-					<button
-						type="button"
-						onClick={() => void handleAddLocation()}
-						className="flex items-center gap-2 rounded-lg bg-[var(--text-primary)] px-4 py-2 text-[13px] font-medium text-[var(--surface-primary)] transition-opacity hover:opacity-90"
-					>
-						Add Folder
-					</button>
-					<button
-						type="button"
-						onClick={() => void handleOpenFile()}
-						className="flex items-center gap-2 rounded-lg border border-[var(--line-subtle)] px-4 py-2 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-subtle)]"
-					>
+					<Button onClick={() => void handleAddLocation()}>Add Folder</Button>
+					<Button onClick={() => void handleOpenFile()} variant="outline">
 						Open File
-					</button>
+					</Button>
 				</div>
 			</div>
 		</div>
