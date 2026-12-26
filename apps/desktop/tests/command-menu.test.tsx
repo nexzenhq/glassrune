@@ -70,6 +70,13 @@ test("results that arrive late put the highlight back on the first one", async (
 	expect(run).toHaveBeenCalledExactlyOnceWith("z");
 });
 
+test("Cmd+Down and Cmd+Up jump to the last and first item", async () => {
+	await press("ArrowDown", { metaKey: true });
+	expect(highlighted()).toEqual(["c"]);
+	await press("ArrowUp", { metaKey: true });
+	expect(highlighted()).toEqual(["a"]);
+});
+
 test("Enter while composing and Space never run an item", async () => {
 	await press("Enter", { isComposing: true });
 	await press(" ");
