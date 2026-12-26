@@ -23,6 +23,16 @@ bun run verify   # typecheck, lint, format check and tests
 
 `bun run dev` and `bun run build` run Hutch scripts from `apps/desktop/hutch.config.ts`. Run `hutch electrobun prepare` in `apps/desktop` once before the first `verify`, because the Electrobun types live in the generated `.hutch/` folder.
 
+## Releases
+
+```bash
+bun run release:nightly        # build main and publish it to the rolling `nightly` prerelease
+bun run release:stable         # promote the commit of the latest nightly to vX.Y.Z (patch)
+bun run release:stable minor   # or bump minor / major
+```
+
+Both start the [Release workflow](./.github/workflows/release.yml) for macOS (Apple silicon) and Windows (x64). The app updates from GitHub Releases, which only works while the repo is public. Builds are not signed.
+
 ## Layout
 
 ```

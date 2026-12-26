@@ -22,6 +22,7 @@ import type {
 	WorkspaceInfo,
 	WriteResult,
 } from "../mainview/types/fs";
+import type { ReleaseChannel } from "./release";
 
 // -- Wire types (serde shapes of Writer's Rust structs) --
 
@@ -96,6 +97,25 @@ export interface ImageSaveResult {
 	absolute_path: string;
 }
 
+export interface UpdateState {
+	/** The running build. Dev builds have no channel. */
+	version: string;
+	channel: ReleaseChannel | null;
+	/** False for builds that were not made by the Release workflow. */
+	isEnabled: boolean;
+	canSwitch: boolean;
+	/** Windows must not take input while "installing": everything is saved and
+	 *  the app is about to restart. */
+	phase: "idle" | "checking" | "downloading" | "installing";
+	/** Version of a newer build, once a check found one. */
+	available: string | null;
+	/** Set while installing another channel's build. */
+	switchingTo: ReleaseChannel | null;
+	/** The last check found nothing newer. */
+	isUpToDate: boolean;
+	error: string | null;
+}
+
 export type SettingScope = "global" | "workspace";
 
 /** `watcher.rs::FileChangeEvent` (serde camelCase). */
@@ -163,6 +183,12 @@ export type AppRPC = {
 			cli_status: Req<NoParams, CliInstallStatus>;
 			install_cli: Req<NoParams, CliInstallStatus>;
 			uninstall_cli: Req<NoParams, CliInstallStatus>;
+
+			// updates
+			get_update_state: Req<NoParams, UpdateState>;
+			check_for_updates: Req<NoParams, void>;
+			install_update: Req<NoParams, void>;
+			switch_release_channel: Req<{ channel: ReleaseChannel }, void>;
 
 			// images
 			save_clipboard_image: Req<
@@ -253,6 +279,7 @@ export type AppRPC = {
 			"menu:open-preferences": undefined;
 			/** The window stays after all: take input again. */
 			"input:resume": undefined;
+			"update:state": UpdateState;
 			context_menu_clicked: { action: string };
 		};
 	}>;

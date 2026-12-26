@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+	<!-- Glassrune nightly icon: icon.svg in violet. Source for nightly.iconset (scripts/build-icon.ts). -->
+	<defs>
+		<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+			<stop offset="0" stop-color="#4a2b63" />
+			<stop offset="0.55" stop-color="#24143a" />
+			<stop offset="1" stop-color="#0d0716" />
+		</linearGradient>
+		<radialGradient id="glow" cx="0.5" cy="0.42" r="0.55">
+			<stop offset="0" stop-color="#c79bff" stop-opacity="0.45" />
+			<stop offset="1" stop-color="#c79bff" stop-opacity="0" />
+		</radialGradient>
+		<linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#ffffff" stop-opacity="0.22" />
+			<stop offset="1" stop-color="#ffffff" stop-opacity="0.04" />
+		</linearGradient>
+		<linearGradient id="rune" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#ffffff" />
+			<stop offset="1" stop-color="#dcc2ff" />
+		</linearGradient>
+		<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#ffffff" stop-opacity="0.35" />
+			<stop offset="1" stop-color="#ffffff" stop-opacity="0.05" />
+		</linearGradient>
+		<filter id="soft" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+			<feGaussianBlur stdDeviation="14" />
+		</filter>
+		<clipPath id="body">
+			<rect x="100" y="100" width="824" height="824" rx="185" />
+		</clipPath>
+	</defs>
+
+	<!-- Body (Apple grid: 824px squircle-ish tile inside 1024 canvas) -->
+	<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" />
+	<g clip-path="url(#body)">
+		<rect x="100" y="100" width="824" height="824" fill="url(#glow)" />
+		<!-- Frosted glass pane -->
+		<rect x="262" y="232" width="500" height="560" rx="96" fill="url(#glass)" stroke="url(#edge)" stroke-width="4" />
+		<!-- Top sheen -->
+		<path d="M100 100 H924 V360 C700 300 400 300 100 400 Z" fill="#ffffff" opacity="0.06" />
+	</g>
+
+	<!-- Rune (Raido, R for rune): glow then crisp stroke -->
+	<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M430 312 V712 M430 312 L590 420 L430 520 L600 712" stroke="#c79bff" stroke-width="58" opacity="0.55" filter="url(#soft)" />
+		<path d="M430 312 V712 M430 312 L590 420 L430 520 L600 712" stroke="url(#rune)" stroke-width="44" />
+	</g>
+
+	<!-- Rim highlight -->
+	<rect x="102" y="102" width="820" height="820" rx="183" fill="none" stroke="url(#edge)" stroke-width="4" />
+</svg>

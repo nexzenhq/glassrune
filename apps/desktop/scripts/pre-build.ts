@@ -1,6 +1,6 @@
-// Electrobun preBuild hook: compile native/macos/*.m into a universal dylib
-// that src/bun/window-effects.ts and src/bun/app-integration.ts load with
-// bun:ffi.
+// Electrobun preBuild hook. Bundles the update watchdog, which runs outside the
+// app, and on macOS compiles native/macos/*.m into a universal dylib that
+// src/bun/window-effects.ts and src/bun/app-integration.ts load with bun:ffi.
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -8,8 +8,14 @@ const root = resolve(import.meta.dir, "..");
 const out = resolve(root, "native/out/libglassrune.dylib");
 mkdirSync(resolve(root, "native/out"), { recursive: true });
 
+await Bun.build({
+	entrypoints: [resolve(root, "src/bun/update-watchdog.ts")],
+	outdir: resolve(root, "native/out"),
+	target: "bun",
+});
+
 if (process.platform !== "darwin") {
-	console.log("build-native: not macOS, skipping");
+	console.log("pre-build: not macOS, skipping the native library");
 	process.exit(0);
 }
 
@@ -36,7 +42,7 @@ const proc = Bun.spawnSync(
 	{ stdout: "inherit", stderr: "inherit" },
 );
 if (proc.exitCode !== 0) {
-	console.error("build-native: clang failed");
+	console.error("pre-build: clang failed");
 	process.exit(proc.exitCode ?? 1);
 }
-console.log(`build-native: ${out}`);
+console.log(`pre-build: ${out}`);

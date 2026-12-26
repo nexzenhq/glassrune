@@ -10,7 +10,7 @@ export default {
 		build:
 			"hutch electrobun prepare && bunx vite build && hutch electrobun build --env=stable",
 		"build:canary":
-			"hutch electrobun prepare && bunx vite build && hutch electrobun build --env=canary",
+			"hutch electrobun prepare && bunx vite build && GLASSRUNE_CHANNEL=nightly hutch electrobun build --env=canary",
 	},
 	electrobun: {
 		version: "2.0.7",
