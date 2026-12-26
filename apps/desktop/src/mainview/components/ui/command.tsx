@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
 import { cn } from "@/lib/utils";
@@ -80,14 +81,29 @@ function CommandMenu({ search, onSearchChange, firstValue, children }: CommandMe
 	);
 }
 
-const NAVIGATION_KEYS: Partial<Record<string, "ArrowDown" | "ArrowUp">> = {
+type ArrowKey = "ArrowDown" | "ArrowUp";
+
+const pressArrow = (input: HTMLInputElement, key: ArrowKey) =>
+	input.dispatchEvent(
+		new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+	);
+
+/** Base UI has no way to set the highlight, so walk there. Each step needs the
+ *  previous one rendered. */
+function jumpToEdge(input: HTMLInputElement, key: ArrowKey) {
+	const list = document.getElementById(input.getAttribute("aria-controls") ?? "");
+	const count = list?.querySelectorAll("[role=option]").length ?? 0;
+	for (let i = 1; i < count; i++) flushSync(() => pressArrow(input, key));
+}
+
+const NAVIGATION_KEYS: Partial<Record<string, ArrowKey>> = {
 	n: "ArrowDown",
 	j: "ArrowDown",
 	p: "ArrowUp",
 	k: "ArrowUp",
 };
 
-/** `controlKeys` also moves through the list with Ctrl+N/J and Ctrl+P/K. */
+/** Cmd+Up/Down and Home/End jump to the first and last item. `controlKeys` also moves through the list with Ctrl+N/J and Ctrl+P/K. */
 export function CommandInput({
 	className,
 	controlKeys = false,
@@ -102,12 +118,22 @@ export function CommandInput({
 			event.preventBaseUIHandler();
 			return;
 		}
+		if (event.key === "Home" || (event.metaKey && event.key === "ArrowUp")) {
+			event.preventDefault();
+			event.preventBaseUIHandler();
+			jumpToEdge(event.currentTarget, "ArrowUp");
+			return;
+		}
+		if (event.key === "End" || (event.metaKey && event.key === "ArrowDown")) {
+			event.preventDefault();
+			event.preventBaseUIHandler();
+			jumpToEdge(event.currentTarget, "ArrowDown");
+			return;
+		}
 		const key = controlKeys && event.ctrlKey ? NAVIGATION_KEYS[event.key] : undefined;
 		if (!key) return;
 		event.preventDefault();
-		event.currentTarget.dispatchEvent(
-			new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
-		);
+		pressArrow(event.currentTarget, key);
 	};
 	return (
 		<Autocomplete.Input
