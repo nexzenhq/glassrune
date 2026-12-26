@@ -1,0 +1,166 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import { REPO } from "@/lib/site";
+
+const shortcuts = [
+	["Search files and commands", "P"],
+	["New note", "N"],
+	["New tab, close tab", "T, W"],
+	["Jump to a tab", "1 to 9"],
+	["Show or hide the sidebar", "\\"],
+	["Find in the note", "F"],
+	["Bold, italic, link, code", "B, I, K, E"],
+	["Bigger text, smaller text, normal", "=, -, 0"],
+	["Preferences", ","],
+] as const;
+
+const sections = [
+	["install", "Install"],
+	["open", "Open your notes"],
+	["write", "Write"],
+	["shortcuts", "Shortcuts"],
+	["look", "Change the look"],
+	["updates", "Updates"],
+	["help", "Get help"],
+] as const;
+---
+
+<Layout
+	title="Docs - Glassrune"
+	description="Install Glassrune, open your folder of notes and learn the shortcuts."
+>
+	<div class="page grid gap-x-16 gap-y-10 pt-12 md:grid-cols-[10rem_minmax(0,42rem)]">
+		<nav aria-label="On this page" class="md:sticky md:top-10 md:self-start md:pt-3">
+			<ul class="flex flex-wrap gap-x-6 gap-y-3 text-haze md:grid">
+				{sections.map(([id, label]) => (
+					<li>
+						<a href={`#${id}`} class="transition-colors hover:text-frost">
+							{label}
+						</a>
+					</li>
+				))}
+			</ul>
+		</nav>
+		<article class="prose">
+			<h1 class="text-5xl text-frost">Docs</h1>
+
+			<h2 id="install">Install</h2>
+			<p>
+				Get Glassrune from the <a href="/#download">download section</a>. It runs on macOS
+				14 or newer (Apple silicon) and Windows 10 or newer (64-bit). The app is not
+				signed yet, so the first launch takes one extra step, described there for both
+				systems.
+			</p>
+
+			<h2 id="open">Open your notes</h2>
+			<p>
+				Open a folder and everything in it shows in the sidebar. Glassrune lists files
+				that end in <code>.md</code>, <code>.mdx</code> or <code>.markdown</code>. You can
+				change that list under <b>File Associations</b> in Preferences.
+			</p>
+			<p>
+				Your edits save by themselves, to the same file. If another app changes a file
+				while it is open, the new text appears in Glassrune.
+			</p>
+			<p>
+				On macOS, choose <b>Install 'glassrune' Command Line Tool…</b> from the app menu
+				to open folders and files from a terminal:
+			</p>
+			<pre tabindex="0"><code>{`glassrune .
+glassrune "Garden plan.md"`}</code></pre>
+
+			<h2 id="write">Write</h2>
+			<p>
+				Type markdown. Marks such as <code>**</code> hide when the cursor leaves them and
+				come back when you return. Besides the usual headings, lists and quotes, Glassrune
+				shows:
+			</p>
+			<table>
+				<thead>
+					<tr>
+						<th>You type</th>
+						<th>You get</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<td>
+							<code>- [ ] Water the beans</code>
+						</td>
+						<td>A checkbox to click</td>
+					</tr>
+					<tr>
+						<td>
+							<code>[[Seed list]]</code>
+						</td>
+						<td>A link to that note</td>
+					</tr>
+					<tr>
+						<td>
+							<code>![[wall.png]]</code>
+						</td>
+						<td>The image, in the note</td>
+					</tr>
+					<tr>
+						<td>
+							<code>$V = a \times b$</code>
+						</td>
+						<td>A formula</td>
+					</tr>
+					<tr>
+						<td>
+							<code>```mermaid</code>
+						</td>
+						<td>A diagram</td>
+					</tr>
+				</tbody>
+			</table>
+
+			<h2 id="shortcuts">Shortcuts</h2>
+			<p>Hold ⌘ on macOS or Ctrl on Windows, and press:</p>
+			<table>
+				<tbody>
+					{shortcuts.map(([action, keys]) => (
+						<tr>
+							<td>{action}</td>
+							<td>
+								<kbd class="text-frost">{keys}</kbd>
+							</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+
+			<h2 id="look">Change the look</h2>
+			<p>
+				Preferences has a light and a dark theme, each with its own accent, background,
+				text color and contrast. <b>Translucent</b> sets how much of your desktop shows
+				through, from solid to nearly clear.
+			</p>
+			<p>
+				<b>Always Transparent</b> keeps the blur when Glassrune is in the background. On
+				Windows the blur needs Windows 11 22H2 or newer. Older versions get a solid
+				window.
+			</p>
+
+			<h2 id="updates">Updates</h2>
+			<p>
+				Glassrune looks for a new version every hour. It installs one only when you click{" "}
+				<b>Update and Restart</b> in Preferences, after saving your edits. If the new
+				version does not start, the old one comes back.
+			</p>
+			<p>
+				<b>Stable</b> gets tested releases. <b>Nightly</b> gets changes first and can
+				break. On macOS you can switch between them in Preferences and keep your settings.
+				On Windows, install the other one from the{" "}
+				<a href="/#download">download section</a>.
+			</p>
+
+			<h2 id="help">Get help</h2>
+			<p>
+				Found a bug? <a href={`${REPO}/issues/new`}>Open an issue on GitHub</a> and say
+				which version you have. It is listed in Preferences under <b>Updates</b>.
+			</p>
+		</article>
+	</div>
+</Layout>

@@ -1,0 +1,98 @@
+---
+// "glassrune" in Elder Futhark, one rune per letter, each as lines of points on a
+// grid 100 units tall.
+const RUNES = [
+	{
+		width: 70,
+		lines: [
+			[0, 0, 70, 100],
+			[70, 0, 0, 100],
+		],
+	},
+	{ width: 45, lines: [[0, 100, 0, 0, 45, 30]] },
+	{
+		width: 50,
+		lines: [
+			[0, 100, 0, 0, 50, 28],
+			[0, 30, 50, 58],
+		],
+	},
+	{ width: 45, lines: [[45, 0, 0, 34, 45, 62, 0, 100]] },
+	{ width: 45, lines: [[45, 0, 0, 34, 45, 62, 0, 100]] },
+	{ width: 50, lines: [[0, 100, 0, 0, 50, 27, 0, 52, 53, 100]] },
+	{ width: 55, lines: [[0, 100, 0, 0, 55, 28, 55, 100]] },
+	{
+		width: 50,
+		lines: [
+			[25, 0, 25, 100],
+			[0, 34, 50, 62],
+		],
+	},
+	{ width: 70, lines: [[0, 100, 0, 0, 35, 30, 70, 0, 70, 100]] },
+];
+const GAP = 34;
+let x = 0;
+const paths = RUNES.map(({ width, lines }) => {
+	const left = x;
+	x += width + GAP;
+	return lines
+		.map((points) => `M${points.map((n, i) => (i % 2 ? n : n + left)).join(" ")}`)
+		.join("");
+});
+interface Props {
+	class?: string;
+}
+const { class: className } = Astro.props;
+---
+
+<svg
+	viewBox={`-8 -8 ${x - GAP + 16} 116`}
+	class:list={["runes", className]}
+	fill="none"
+	aria-hidden="true"
+>
+	<defs>
+		<linearGradient
+			id="rune-light"
+			gradientUnits="userSpaceOnUse"
+			x1="0"
+			y1="0"
+			x2={x}
+			y2="0"
+		>
+			<stop offset="0" stop-color="#6d7dff"></stop>
+			<stop offset="0.45" stop-color="#9fe3ff"></stop>
+			<stop offset="0.7" stop-color="#fff1e4"></stop>
+			<stop offset="1" stop-color="#ff7a1f"></stop>
+		</linearGradient>
+	</defs>
+	<g
+		stroke="url(#rune-light)"
+		stroke-width="7"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+	>
+		{paths.map((path, i) => (
+			<path d={path} pathLength="1" style={`--i:${i}`} />
+		))}
+	</g>
+</svg>
+
+<style>
+	.runes {
+		filter: drop-shadow(0 0 22px rgb(127 214 255 / 0.35));
+	}
+	/* The runes are cut once, left to right, when the page opens. */
+	@media (prefers-reduced-motion: no-preference) {
+		path {
+			stroke-dasharray: 1;
+			animation: cut 700ms calc(var(--i) * 90ms) cubic-bezier(0.3, 0, 0.2, 1) backwards;
+		}
+	}
+	@keyframes cut {
+		from {
+			stroke-dashoffset: 1;
+			opacity: 0;
+		}
+	}
+</style>

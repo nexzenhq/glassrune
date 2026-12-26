@@ -19,6 +19,7 @@ bun install      # install dependencies, once, at the root
 bun run dev      # launch the app with Vite HMR on :5173
 bun run build    # stable build, output in apps/desktop/artifacts
 bun run verify   # typecheck, lint, format check and tests
+bun run dev:web  # the website, on :4321
 ```
 
 `bun run dev` and `bun run build` run Hutch scripts from `apps/desktop/hutch.config.ts`. Run `hutch electrobun prepare` in `apps/desktop` once before the first `verify`, because the Electrobun types live in the generated `.hutch/` folder.
@@ -43,6 +44,7 @@ apps/desktop/
   shared/        Themes, settings schema, contracts
   native/        Objective-C helpers loaded with bun:ffi
   tests/         Vitest suites
+apps/web/        The website (Astro)
 ```
 
 ## License

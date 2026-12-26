@@ -1,0 +1,73 @@
+---
+import { Image } from "astro:assets";
+import editor from "@/assets/screenshots/editor.webp";
+
+// The screenshot was taken with a fully clear background, so this window is glass
+// for real: the page behind it is blurred through it, like the app does with the
+// desktop. The slider is the app's own Translucent setting, with the same math.
+---
+
+<div class="glass" data-glass>
+	<div class="window relative overflow-hidden rounded-xl sm:rounded-2xl">
+		<div class="absolute top-[2.6%] left-[1.6%] flex gap-[0.6cqw]" aria-hidden="true">
+			{["#ff5f57", "#febc2e", "#28c840"].map((color) => (
+				<span class="size-[1cqw] rounded-full" style={`background:${color}`} />
+			))}
+		</div>
+		<Image
+			src={editor}
+			alt="Glassrune with a folder of notes in the sidebar and a garden plan open: a heading, a checklist, a table and a formula, all rendered as you type."
+			widths={[800, 1200, 1800, 2400]}
+			sizes="(min-width: 72rem) 69rem, 100vw"
+			quality={88}
+			loading="eager"
+			fetchpriority="high"
+		/>
+	</div>
+	<label
+		class="mx-auto mt-6 flex w-fit items-center gap-4 text-sm text-haze"
+		data-glass-control
+		hidden
+	>
+		Translucent
+		<input
+			type="range"
+			min="0"
+			max="100"
+			value="50"
+			class="w-40 cursor-pointer accent-ice sm:w-56"
+		/>
+		<output class="w-8 text-frost tabular-nums">50</output>
+	</label>
+</div>
+
+<style>
+	.glass {
+		--translucent: 50;
+		container-type: inline-size;
+	}
+	.window {
+		background: rgb(0 0 0 / calc(1 - var(--translucent) / 100 * 0.95));
+		backdrop-filter: blur(30px) saturate(1.5);
+		box-shadow:
+			0 0 0 1px rgb(255 255 255 / 0.12),
+			0 40px 90px -30px rgb(0 0 0 / 0.9);
+	}
+</style>
+
+<script>
+	for (const glass of document.querySelectorAll<HTMLElement>("[data-glass]")) {
+		const control = glass.querySelector<HTMLElement>("[data-glass-control]");
+		const slider = glass.querySelector("input");
+		const output = glass.querySelector("output");
+		if (!control || !slider || !output) continue;
+		const apply = () => {
+			glass.style.setProperty("--translucent", slider.value);
+			output.value = slider.value;
+		};
+		slider.addEventListener("input", apply);
+		control.hidden = false;
+		// The browser may bring back an earlier position on reload.
+		apply();
+	}
+</script>

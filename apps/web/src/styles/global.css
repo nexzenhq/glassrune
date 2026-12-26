@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+@theme inline {
+	--font-sans: var(--font-familjen);
+
+	/* Colors from the app icon: night glass, ice light. */
+	--color-night: #0b0d1a;
+	--color-pane: #151930;
+	--color-line: #2a3050;
+	--color-frost: #e9edf8;
+	--color-haze: #a3acc7;
+	--color-ice: #9fe3ff;
+}
+
+@layer base {
+	html {
+		color-scheme: dark;
+		scroll-behavior: smooth;
+		@apply bg-night font-sans text-frost antialiased;
+	}
+	h1,
+	h2,
+	h3 {
+		@apply font-semibold tracking-tight text-balance;
+	}
+	:focus-visible {
+		@apply outline-2 outline-offset-4 outline-ice;
+	}
+	::selection {
+		@apply bg-ice text-night;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		html {
+			scroll-behavior: auto;
+		}
+	}
+}
+
+@utility page {
+	@apply mx-auto w-full max-w-6xl px-6;
+}
+
+@utility button {
+	@apply inline-flex h-12 items-center rounded-xl bg-ice px-5 font-semibold text-night transition-colors hover:bg-white;
+}
+
+@utility link {
+	@apply text-ice underline decoration-ice/40 underline-offset-4 hover:decoration-ice;
+}
+
+/* Rendered text: docs and release notes. */
+@utility prose {
+	@apply leading-relaxed text-haze;
+	& :is(h2, h3) {
+		@apply scroll-mt-10 text-frost;
+	}
+	& h2 {
+		@apply mt-14 text-2xl;
+	}
+	& h3 {
+		@apply mt-8 text-lg;
+	}
+	& :is(p, ul, ol, table, pre) {
+		@apply mt-4;
+	}
+	& :is(ul, ol) {
+		@apply grid gap-2 pl-5;
+	}
+	& ul {
+		@apply list-disc;
+	}
+	& ol {
+		@apply list-decimal;
+	}
+	& :is(strong, b, th) {
+		@apply font-semibold text-frost;
+	}
+	& a {
+		@apply link;
+	}
+	& code {
+		@apply font-mono text-[0.9em] break-words text-frost;
+	}
+	& pre {
+		@apply rounded-lg border border-line bg-pane p-4 whitespace-pre-wrap;
+	}
+	& table {
+		@apply w-full text-left;
+	}
+	& :is(th, td) {
+		@apply border-b border-line py-2.5 pr-4 align-top;
+	}
+}

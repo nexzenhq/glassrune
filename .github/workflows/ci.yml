@@ -23,3 +23,5 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: bun run verify
+      # Building is what checks the .astro files.
+      - run: bun run build:web

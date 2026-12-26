@@ -1,0 +1,164 @@
+---
+import { Image } from "astro:assets";
+import palette from "@/assets/screenshots/palette.webp";
+import preferences from "@/assets/screenshots/preferences.webp";
+import Download from "@/components/Download.astro";
+import GlassWindow from "@/components/GlassWindow.astro";
+import Runes from "@/components/Runes.astro";
+import Layout from "@/layouts/Layout.astro";
+import { downloads, REPO } from "@/lib/site";
+
+const [stable] = downloads;
+
+// The start of the note in the window above it.
+const NOTE = `# Garden plan
+
+The bed by the wall gets six hours of sun. Start
+there, and see [[Seed list]] for what is left from
+last year.
+
+## This week
+
+- [x] Clear the old **raspberry** canes
+- [x] Order netting
+- [ ] Ask Noor about the *second* water butt`;
+
+const details = [
+	[
+		"Notes link to notes",
+		"Type [[ and pick one. Click the link to follow it, and go back with the arrows.",
+	],
+	[
+		"Tables, math and diagrams",
+		"Drawn in place from the text you typed. Put the cursor on one to get the text back.",
+	],
+	[
+		"One file, small window",
+		"Open a single markdown file and you get just the page, without a sidebar.",
+	],
+	[
+		"Start from a terminal",
+		"On macOS, the glassrune command opens a folder or a file. Install it from the app menu.",
+	],
+];
+---
+
+<Layout title="Glassrune: plain markdown files, behind glass">
+	<section class="page pt-8 sm:pt-10">
+		<h1 class="max-w-[14ch] text-5xl leading-[1.02] sm:text-7xl">
+			Plain markdown files, behind glass
+		</h1>
+		<p class="mt-6 max-w-[46ch] text-lg text-haze sm:text-xl">
+			Glassrune is an editor for the notes you already have in a folder. It saves to the
+			same files, and lets as much of your desktop through as you like.
+		</p>
+		<div class="mt-9 flex flex-wrap items-center gap-x-7 gap-y-4">
+			<a href={stable.mac} class="button" data-download data-win={stable.win}>
+				Download for macOS
+			</a>
+			<a href="#download" class="link">
+				All downloads
+			</a>
+			<a href={REPO} class="link">
+				Source code
+			</a>
+		</div>
+	</section>
+
+	<div class="relative mt-12 overflow-x-clip pb-10 sm:mt-14">
+		<div class="glow absolute inset-x-0 top-[6%] bottom-[8%]" aria-hidden="true"></div>
+		<Runes class="absolute top-0 left-1/2 w-[max(94%,52rem)] -translate-x-1/2" />
+		<div class="relative page pt-[max(7.5%,4rem)] max-sm:px-3">
+			<GlassWindow />
+		</div>
+	</div>
+
+	<section class="page grid items-center gap-x-16 gap-y-10 pt-32 md:grid-cols-2">
+		<div>
+			<h2 class="text-4xl sm:text-5xl">The file stays yours</h2>
+			<p class="mt-5 max-w-prose text-lg text-haze">
+				This is that same note on disk. No database, no import, no account. Any other
+				editor can open it, and when one changes it, Glassrune shows the change.
+			</p>
+		</div>
+		<figure class="min-w-0 rounded-xl border border-line bg-pane">
+			<figcaption class="border-b border-line px-5 py-3 font-mono text-sm text-haze">
+				Garden plan.md
+			</figcaption>
+			<pre
+				class="overflow-x-auto p-5 font-mono text-sm leading-relaxed"
+				tabindex="0"
+			><code>{NOTE}</code></pre>
+		</figure>
+	</section>
+
+	<section class="page grid gap-x-10 gap-y-16 pt-32 md:grid-cols-2">
+		<div>
+			<Image
+				src={palette}
+				alt="Searching for “list” finds Seed list and Reading list."
+				widths={[640, 1280]}
+				sizes="(min-width: 48rem) 33rem, 100vw"
+				class="rounded-xl border border-line"
+			/>
+			<h2 class="mt-7 text-2xl">One box to get anywhere</h2>
+			<p class="mt-2 max-w-prose text-haze">
+				<kbd data-keys="P">⌘P</kbd> finds files and runs commands.{" "}
+				<kbd data-keys="N">⌘N</kbd> makes a new note without leaving the keyboard.
+			</p>
+		</div>
+		<div>
+			<Image
+				src={preferences}
+				alt="Preferences in the light theme, with the Always Transparent switch near the top."
+				widths={[640, 1280]}
+				sizes="(min-width: 48rem) 33rem, 100vw"
+				class="rounded-xl border border-line"
+			/>
+			<h2 class="mt-7 text-2xl">Clear, frosted or solid</h2>
+			<p class="mt-2 max-w-prose text-haze">
+				Pick the accent, the background and how much shows through, for light and dark.
+				Always Transparent keeps the blur while you work in another window.
+			</p>
+		</div>
+	</section>
+
+	<section class="page pt-32" aria-labelledby="details-title">
+		<h2 id="details-title" class="text-4xl sm:text-5xl">
+			Small things that help
+		</h2>
+		<dl class="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2">
+			{details.map(([title, text]) => (
+				<div class="border-t border-line pt-5">
+					<dt class="text-xl font-semibold tracking-tight">{title}</dt>
+					<dd class="mt-2 max-w-prose text-haze">{text}</dd>
+				</div>
+			))}
+		</dl>
+	</section>
+
+	<Download />
+</Layout>
+
+<style>
+	/* Light behind the window, in the colors of the runes. */
+	.glow {
+		background:
+			radial-gradient(38% 50% at 22% 45%, rgb(109 125 255 / 0.55), transparent),
+			radial-gradient(34% 45% at 52% 68%, rgb(127 214 255 / 0.4), transparent),
+			radial-gradient(34% 50% at 80% 50%, rgb(255 122 31 / 0.45), transparent);
+	}
+</style>
+
+<script>
+	// The page is written for macOS; a Windows visitor gets their download and keys.
+	if (/Windows/i.test(navigator.userAgent)) {
+		const download = document.querySelector<HTMLAnchorElement>("[data-download]");
+		if (download?.dataset["win"]) {
+			download.href = download.dataset["win"];
+			download.textContent = "Download for Windows";
+		}
+		for (const key of document.querySelectorAll<HTMLElement>("[data-keys]"))
+			key.textContent = `Ctrl+${key.dataset["keys"]}`;
+	}
+</script>
