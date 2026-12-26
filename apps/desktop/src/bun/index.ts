@@ -39,6 +39,7 @@ import {
 	allowTransparentWebView,
 	canUseAcrylic,
 	createBackdrop,
+	keepMaximizedInWorkArea,
 	setContentMinSize,
 	setHasShadow,
 	titleBarDoubleClick,
@@ -438,6 +439,7 @@ function createAppWindow({
 	syncBackdrop();
 	setHasShadow(win, true);
 	setContentMinSize(win, MIN_SIZE.width, MIN_SIZE.height);
+	keepMaximizedInWorkArea(win);
 	if (isMac && !installDropHandler(win, onWindowDrop))
 		console.warn(`window ${win.id}: file drops not routed`);
 	setTimeout(() => show("fallback"), SHOW_FALLBACK_MS);

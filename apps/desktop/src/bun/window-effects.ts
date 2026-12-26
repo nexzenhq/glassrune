@@ -125,8 +125,26 @@ const openWindowsLibs = () => ({
 		},
 	}).symbols,
 	user32: dlopen("user32.dll", {
+		ClientToScreen: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
+		GetClientRect: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
 		GetForegroundWindow: { args: [], returns: FFIType.ptr },
+		GetMonitorInfoW: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
+		GetWindowRect: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
 		IsIconic: { args: [FFIType.ptr], returns: FFIType.i32 },
+		IsZoomed: { args: [FFIType.ptr], returns: FFIType.i32 },
+		MonitorFromWindow: { args: [FFIType.ptr, FFIType.u32], returns: FFIType.ptr },
+		SetWindowPos: {
+			args: [
+				FFIType.ptr,
+				FFIType.ptr,
+				FFIType.i32,
+				FFIType.i32,
+				FFIType.i32,
+				FFIType.i32,
+				FFIType.u32,
+			],
+			returns: FFIType.i32,
+		},
 		PostMessageW: {
 			args: [FFIType.ptr, FFIType.u32, FFIType.u64, FFIType.i64],
 			returns: FFIType.i32,
@@ -169,6 +187,60 @@ function windowsBackdrop(win: BrowserWindow) {
 		// background gets no blur event, so redraw its frame now.
 		if (changed && user32.GetForegroundWindow() !== win.ptr) setFrameActive(always);
 	};
+}
+
+const MONITOR_DEFAULTTONEAREST = 2;
+const SWP_NOZORDER = 0x0004;
+const SWP_NOACTIVATE = 0x0010;
+// Posts the move to the window's own thread instead of waiting on it.
+const SWP_ASYNCWINDOWPOS = 0x4000;
+
+/** Electrobun maximizes the frameless Windows window to the whole monitor,
+ *  over the taskbar. Fits a maximized window's client area back into the
+ *  monitor's work area; the window stays maximized and restores as before. */
+export function keepMaximizedInWorkArea(win: BrowserWindow) {
+	if (process.platform !== "win32") return;
+	windowsLibs ??= openWindowsLibs();
+	const { user32 } = windowsLibs;
+	win.on("resize", () => {
+		const hwnd = win.ptr;
+		if (!hwnd || !user32.IsZoomed(hwnd)) return;
+		// MONITORINFO: cbSize, rcMonitor, rcWork, dwFlags.
+		const monitor = new Int32Array(10);
+		monitor[0] = monitor.byteLength;
+		const found = user32.GetMonitorInfoW(
+			user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+			monitor,
+		);
+		const outer = new Int32Array(4);
+		const client = new Int32Array(4);
+		const origin = new Int32Array(2);
+		if (
+			!found ||
+			!user32.GetWindowRect(hwnd, outer) ||
+			!user32.GetClientRect(hwnd, client) ||
+			!user32.ClientToScreen(hwnd, origin)
+		)
+			return;
+		const [workLeft, workTop, workRight, workBottom] = monitor.subarray(5, 9);
+		const [left, top] = origin;
+		const right = left + client[2];
+		const bottom = top + client[3];
+		if (left >= workLeft && top >= workTop && right <= workRight && bottom <= workBottom)
+			return;
+		// Keep the invisible frame the window has around its client area.
+		const x = workLeft - (left - outer[0]);
+		const y = workTop - (top - outer[1]);
+		user32.SetWindowPos(
+			hwnd,
+			null,
+			x,
+			y,
+			workRight + (outer[2] - right) - x,
+			workBottom + (outer[3] - bottom) - y,
+			SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+		);
+	});
 }
 
 function macBackdrop(win: BrowserWindow) {
