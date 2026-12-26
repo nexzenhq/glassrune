@@ -1,0 +1,22 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y"],
+	"rules": {
+		"typescript/no-explicit-any": "error",
+		// Ours take `autoFocus` as a plain prop; only real DOM autofocus is a problem.
+		"jsx-a11y/no-autofocus": ["error", { "ignoreNonDOM": true }],
+		// React Compiler readiness rules. We don't use the compiler, and the editor and
+		// tree-drag code relies on latest-value refs and effect-driven loading states.
+		"react/refs": "off",
+		"react/set-state-in-effect": "off",
+		"react/immutability": "off"
+	},
+	"categories": {
+		"correctness": "error"
+	},
+	"env": {
+		"builtin": true,
+		"browser": true
+	},
+	"ignorePatterns": [".hutch/**", "build/**", "dist/**", "artifacts/**", "native/**"]
+}

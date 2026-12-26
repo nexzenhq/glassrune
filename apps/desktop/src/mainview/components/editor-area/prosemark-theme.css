@@ -1,0 +1,282 @@
+/* Writer theme overrides for ProseMark/CodeMirror */
+
+.cm-editor {
+	--pm-header-mark-color: var(--text-muted);
+	--pm-link-color: var(--link-color);
+	--pm-muted-color: var(--text-muted);
+	--pm-code-background-color: var(--code-bg);
+	--pm-code-font: var(--mono-font, "SF Mono", Menlo, Monaco, Consolas, monospace);
+	--pm-code-btn-background-color: var(--item-hover-bg);
+	--pm-code-btn-hover-background-color: var(--item-active-bg);
+	--pm-blockquote-vertical-line-background-color: var(--blockquote-border);
+	--pm-cursor-color: var(--text-primary);
+
+	--pm-syntax-link: var(--link-color);
+	--pm-syntax-keyword: oklch(70.05% 0.217 296.83);
+	--pm-syntax-atom: oklch(65.69% 0.2 259.93);
+	--pm-syntax-literal: oklch(71.27% 0.101 169.93);
+	--pm-syntax-string: oklch(68.53% 0.164 25.1);
+	--pm-syntax-regexp: oklch(76.88% 0.16 43.42);
+	--pm-syntax-definition-variable: oklch(61.42% 0.158 259.6);
+	--pm-syntax-local-variable: oklch(75.88% 0.082 184.11);
+	--pm-syntax-type-namespace: oklch(64.51% 0.083 165.19);
+	--pm-syntax-class-name: oklch(76.14% 0.1 168.52);
+	--pm-syntax-special-variable-macro: oklch(66.67% 0.193 282.06);
+	--pm-syntax-definition-property: oklch(58.92% 0.132 259.4);
+	--pm-syntax-comment: var(--text-muted);
+	--pm-syntax-invalid: oklch(75.93% 0.182 28.91);
+}
+
+/* @codemirror/view's base theme sets `.cm-cursor { border-left: 1.2px solid black }`,
+   which can win over prosemark's `border-left-color: var(--pm-cursor-color)` on
+   source order. Bump specificity here so the cursor stays readable in dark mode. */
+.cm-editor .cm-cursorLayer .cm-cursor,
+.cm-editor .cm-cursorLayer .cm-dropCursor {
+	border-left-color: var(--text-primary);
+}
+
+/* Selection — dimmed accent. CodeMirror's drawSelection extension paints
+   `.cm-selectionBackground` rectangles; the native `::selection` is the
+   fallback for text the drawn layer doesn't cover. Override both, and bump
+   specificity past CM's base theme on the focused-state selector. */
+.cm-editor .cm-selectionBackground,
+.cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
+.cm-editor .cm-content ::selection {
+	background-color: var(--editor-selection-bg);
+}
+
+/* Editor layout — let parent handle scrolling */
+.cm-editor {
+	height: auto;
+	outline: none;
+	color: var(--text-secondary);
+	background: transparent;
+}
+
+.cm-editor .cm-scroller {
+	overflow: visible !important;
+
+	/* CodeMirror's `drawSelection` paints the multi-line filler rectangle
+     using `lineStyle.paddingLeft/Right` from the first `.cm-line` in the
+     content. With the page inset on `.cm-content` (so list-item bullets
+     stay aligned to the text column), that filler rect spans the entire
+     `.cm-content` box including the page padding gutters, so the rect's
+     left edge depends on whichever line is first in the document — list-
+     item text can end up to the left of where the rect starts. We
+     originally clipped the scroller to the text column on both sides;
+     that suppressed the rect's stray extents entirely. Cursor and text
+     already lived inside that box, so they were unaffected.
+
+     The LEFT clip is relaxed by the side-padding distance (clamped to 0),
+     originally so hanging heading hashes could render in the gutter (since
+     removed; hashes now render inline). The selection rect's between-filler
+     is clipped on the left at the selection-layer level instead — see
+     `.cm-selectionLayer` below. The right side stays at the strict
+     text-col-inset. See selection-rect-bleeds-past-text-spec.md. */
+	--writer-text-col-inset: max(
+		var(--writer-editor-side-padding, 4rem),
+		calc(
+			(100% - var(--writer-editor-outer-width, calc(734px + 4rem + 4rem))) / 2 +
+				var(--writer-editor-side-padding, 4rem)
+		)
+	);
+	clip-path: inset(
+		0 var(--writer-text-col-inset) 0
+			max(
+				0px,
+				calc(var(--writer-text-col-inset) - var(--writer-editor-side-padding, 4rem))
+			)
+	);
+}
+
+/* Selection-layer counter-clip. CM6 sets `position: absolute; left: 0;
+   top: 0; contain: size style` with no width/height, so a clip-path on the
+   layer alone clips to a 0x0 reference box. Force the layer to size to its
+   positioning context (`.cm-scroller`) so its clip-path actually clips the
+   absolutely-positioned rect children to the inner text column.
+
+   This restores the `selection-rect-bleeds-past-text` fix on the left
+   (which the relaxed scroller clip above no longer covers) without
+   re-introducing the clip-path on `.cm-scroller` that would also hide the
+   hanging heading hash. Right-side bleed remains clipped by the scroller.
+   `pointer-events: none` is preserved by inheritance from CM's defaults;
+   we explicitly set `contain: layout paint` to drop `size` containment so
+   `width/height: 100%` actually applies. */
+.cm-editor .cm-selectionLayer {
+	width: 100%;
+	height: 100%;
+	contain: layout paint;
+	clip-path: inset(0 var(--writer-text-col-inset));
+}
+
+.cm-editor .cm-content {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: var(--writer-editor-outer-width, calc(734px + 4rem + 4rem));
+	margin: 0 auto;
+	padding: 0 var(--writer-editor-side-padding, 4rem) 40vh;
+	font-family: var(
+		--writer-editor-font-family,
+		-apple-system-body,
+		ui-sans-serif,
+		-apple-system,
+		system-ui,
+		"Segoe UI",
+		Helvetica,
+		"Apple Color Emoji",
+		Arial,
+		sans-serif,
+		"Segoe UI Emoji",
+		"Segoe UI Symbol"
+	);
+	font-size: var(--writer-editor-font-size, 16px);
+	line-height: var(--writer-editor-line-height, 1.875);
+	letter-spacing: var(--writer-editor-letter-spacing, -0.03em);
+	color: var(--text-secondary);
+}
+
+/* Override CodeMirror's base-theme `.cm-line { padding: 0 2px 0 6px }`
+   side padding. The page inset already lives on `.cm-content`, so the
+   stray 6px / 2px just shifts text relative to cm-content's content area
+   (and shows up as a small offset in `drawSelection`'s computed
+   leftSide/rightSide). */
+.cm-editor .cm-line,
+.ͼp .cm-horizontal-rule-container {
+	padding-left: 0;
+	padding-right: 0;
+}
+
+.cm-line.cm-blockquote-line::before {
+	inset-inline-start: 0;
+}
+.cm-editor .cm-fenced-code-line {
+	margin-left: 0;
+	padding-left: 12px;
+	padding-right: 12px;
+}
+
+/* Spacing scale. Measured from the bottom of one line's glyphs to the top of
+   the next, in design px at 16px (everything scales with font size, zoom and
+   the Line Height setting, default 1.875):
+
+     12  one line to the next: wrapped lines, bullet → bullet
+      8  a heading to the line right under it
+     18  text → heading with no blank line
+     38  heading → blank line → text
+     42  a blank line between blocks
+     48  a blank line above a heading
+
+   Blank lines are ordinary lines, exactly as tall as a line of text, and get
+   no sizing of their own. Typing the first character on an empty line (or
+   deleting the last) therefore never changes its height, so nothing below
+   it moves; and the gap a blank line makes is always the same, removed
+   whole when the line is deleted. The extra air around a heading is the
+   heading's own: a little more above it, a little less below, so it reads
+   with the section it starts. (Shrunken blank lines used to make typing on
+   one push the rest of the note down, and a heading's padding used to look
+   like a blank line.) `--ws-glyph` is the font's ascent + descent in em; a
+   line's visible gap is its line-height minus it. */
+.cm-editor .cm-content {
+	--ws-px: calc(var(--writer-editor-font-size, 16px) / 16);
+	--ws-glyph: 1.125;
+	/* Bold display sizes run a little taller than body text. */
+	--ws-heading-glyph: 1.17;
+	--ws-line-gap: calc(
+		(var(--writer-editor-line-height, 1.875) - var(--ws-glyph)) *
+			var(--writer-editor-font-size, 16px)
+	);
+	--ws-heading-above: calc(12 * var(--ws-px));
+	--ws-heading-gap: calc(8 * var(--ws-px));
+}
+
+/* Indent blockquote text so it doesn't hug the vertical bar. List lines in a
+   quote set their own inline padding and add `--cm-quote-indent` to it. */
+.cm-editor .cm-blockquote-line {
+	--cm-quote-indent: 1em;
+	padding-inline-start: var(--cm-quote-indent);
+}
+
+/* The CodeMirror search extension renders its panel into `.cm-panels-bottom`
+   which carries a default border-top divider. We use a hidden panel only to
+   flip the search state on (so the built-in match highlighter renders); the
+   actual UI is the React `EditorSearchOverlay`, so the wrapper must not paint. */
+.cm-editor .cm-panels,
+.cm-editor .cm-panels-top,
+.cm-editor .cm-panels-bottom {
+	display: none !important;
+}
+
+/* Hide gutters for a clean writing experience */
+.cm-editor .cm-gutters {
+	display: none;
+}
+
+/* Code block header overrides */
+.cm-editor .cm-code-block-lang-container {
+	display: none;
+}
+
+.cm-editor .cm-code-block-copy-button {
+	display: none;
+}
+
+/* Task checkboxes — CSS-drawn on the measurable source prefix mark. There is
+   no native input or widget DOM in the drag-selection hit-test path. */
+.cm-editor .cm-list-prefix-task {
+	cursor: pointer;
+}
+
+.cm-editor .cm-list-prefix-task::before {
+	content: "";
+	inset-inline-start: calc(
+		var(--cm-list-marker-offset) + (var(--cm-list-marker-width) - 28px) / 2
+	);
+	top: 50%;
+	width: 18px;
+	height: 18px;
+	transform: translateY(-50%);
+	border: 1.5px solid var(--text-muted);
+	border-radius: 5px;
+	transition:
+		background-color 0.15s,
+		border-color 0.15s;
+}
+
+.cm-editor .cm-list-prefix-task-checked::before {
+	background-color: var(--accent);
+	border-color: var(--accent);
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 12.5L10.5 15L16 9'/%3E%3C/svg%3E");
+	background-size: 20px 20px;
+	background-position: center;
+	background-repeat: no-repeat;
+}
+
+/* Headings inherit the body line-height from `.cm-content`, which at 1.6em
+   (H1) gives a ~46px line box: a wrapped title reads as two loosely stacked
+   lines. Tighten to 1.3 (the unitless factor scales with each heading's own
+   font-size, `--ws-heading-scale`, set per level by the heading decoration).
+
+   That leaves `--ws-heading-leading` above and below the heading's glyphs.
+   Padding tops it up to the spacing scale: `--ws-heading-above` over the
+   glyphs, and below them whatever, with the next line's own half line gap,
+   makes the heading gap. `em` here is the body size; the heading size lives
+   on the inner span. */
+.cm-editor .cm-heading-line {
+	--ws-heading-leading: calc(
+		(1.3 - var(--ws-heading-glyph)) * var(--ws-heading-scale, 1) *
+			var(--writer-editor-font-size, 16px) / 2
+	);
+	position: relative;
+	line-height: 1.3;
+	padding-top: max(0px, calc(var(--ws-heading-above) - var(--ws-heading-leading)));
+	padding-bottom: max(
+		0px,
+		calc(var(--ws-heading-gap) - var(--ws-line-gap) / 2 - var(--ws-heading-leading))
+	);
+}
+
+/* Wiki-link autocomplete tooltip uses the UI font, not the editor font */
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul,
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+	font-family: var(--ui-font);
+}

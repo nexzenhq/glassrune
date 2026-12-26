@@ -1,0 +1,450 @@
+/* Mermaid canvas widget styles. Loaded once at module scope so the rules
+   apply both inside the CodeMirror editor (where the widget mounts) and
+   inside the fullscreen <dialog> (which lives in document.body, outside
+   the editor's theme scope). */
+
+.cm-mermaid-widget {
+	padding: 8px 0;
+}
+
+/* Pele theme. Pele colours every diagram from these variables when it
+   paints (its SVG reads them as `var(--pele-*)`), so switching between light
+   and dark, or changing the accent or the Contrast setting, recolours the
+   diagrams on screen without re-rendering them. Both themes share one
+   mapping because it is built from the theme's own primaries (`--fg-base`,
+   `--bg-base`, `--accent`, `--contrast`), which `[data-theme]` already swaps.
+   Every colour is an opaque mix of the two base colours: the app's overlay
+   tokens are translucent, and translucent fills would double up where Pele
+   stacks shapes (a node on a subgraph, a label box on an edge).
+   `--pele-font` stays unset on purpose: see `diagramFonts` in
+   mermaid-renderer.ts. Set on the canvas so the inline frame and the
+   fullscreen overlay (which also has this class) both get it. */
+.cm-mermaid-canvas {
+	/* Label boxes on edges and the inside of hollow shapes use the page
+     background; the frame itself stays transparent. */
+	--pele-bg: var(--bg-base);
+	--pele-fg: var(--fg-base);
+	--pele-muted: color-mix(in srgb, var(--fg-base) 55%, var(--bg-base));
+	--pele-line: color-mix(in srgb, var(--fg-base) 45%, var(--bg-base));
+	--pele-surface: color-mix(
+		in srgb,
+		var(--fg-base) calc(var(--contrast) * 10%),
+		var(--bg-base)
+	);
+	--pele-surface-alt: color-mix(
+		in srgb,
+		var(--fg-base) calc(var(--contrast) * 26%),
+		var(--bg-base)
+	);
+	--pele-border: color-mix(
+		in srgb,
+		var(--fg-base) calc(var(--contrast) * 48%),
+		var(--bg-base)
+	);
+	--pele-radius: 2px;
+	--pele-accent: var(--accent);
+	--pele-critical: color-mix(in srgb, #e5484d 85%, var(--fg-base));
+	/* Categorical colours (pie slices, git branches, mindmap branches, …):
+     one hue, the accent, at falling strength. Each step mixes it toward
+     `--fg-base`, so it darkens on the light theme and lightens on the dark
+     one; that keeps Pele's text on these fills (drawn in `--pele-bg`)
+     readable in both. Neighbouring slices are told apart by lightness and
+     by the background-coloured edge Pele draws between them. */
+	--pele-series-1: var(--accent);
+	--pele-series-2: color-mix(in srgb, var(--accent) 72%, var(--fg-base));
+	--pele-series-3: color-mix(in srgb, var(--accent) 50%, var(--fg-base));
+	--pele-series-4: color-mix(in srgb, var(--accent) 35%, var(--fg-base));
+	--pele-series-5: color-mix(in srgb, var(--accent) 24%, var(--fg-base));
+	--pele-series-6: color-mix(in srgb, var(--accent) 16%, var(--fg-base));
+	--pele-series-7: color-mix(in srgb, var(--accent) 10%, var(--fg-base));
+	--pele-series-8: color-mix(in srgb, var(--accent) 6%, var(--fg-base));
+
+	position: relative;
+	height: 480px;
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	background-color: transparent;
+	overflow: hidden;
+	outline: none;
+}
+
+.cm-mermaid-canvas:focus,
+.cm-mermaid-canvas:focus-visible,
+.cm-mermaid-fullscreen:focus,
+.cm-mermaid-fullscreen:focus-visible {
+	outline: none;
+}
+
+.cm-mermaid-canvas-viewport {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+
+/* Inline source editor: hidden by default and revealed instantly on
+   `.is-editing`. Sits absolutely on the left half of the canvas; the viewport
+   shrinks to make room via the `.is-editing .cm-mermaid-canvas-viewport` rule. */
+.cm-mermaid-canvas-editor {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 33%;
+	border-right: 1px solid var(--border-color);
+	background-color: var(--surface-card);
+	overflow: hidden;
+	display: none;
+}
+
+.cm-mermaid-canvas.is-editing .cm-mermaid-canvas-editor {
+	display: block;
+}
+
+.cm-mermaid-canvas.is-editing .cm-mermaid-canvas-viewport {
+	left: 33%;
+}
+
+/* Inner CodeMirror fills the editor panel. */
+.cm-mermaid-canvas-editor .cm-editor {
+	height: 100%;
+}
+.cm-mermaid-canvas-editor .cm-scroller {
+	height: 100%;
+}
+
+/* Override the outer prosemark `.cm-editor .cm-content` rule, which sets a
+   ~4rem side inset + 40vh trailing pad meant for the document column. Inside
+   the small mermaid editor panel those values waste most of the horizontal
+   space and trail empty scroll below. The extra `.cm-mermaid-canvas` ancestor
+   bumps specificity past the prosemark rule. */
+.cm-mermaid-canvas .cm-mermaid-canvas-editor .cm-content {
+	padding: 8px 0;
+	max-width: none;
+	margin: 0;
+	font-family: var(
+		--pm-code-font,
+		var(--mono-font, "SF Mono", Menlo, Monaco, Consolas, monospace)
+	);
+	font-size: 12px;
+	line-height: 1.5;
+}
+.cm-mermaid-canvas .cm-mermaid-canvas-editor .cm-line {
+	padding: 0 8px;
+}
+
+/* Dark mode: tint the editor panel darker than the surrounding canvas so the
+   code surface reads as a recessed pane instead of a lifted card. The default
+   `--surface-card` lightens against the bg, which is wrong here. */
+[data-theme="dark"] .cm-mermaid-canvas-editor {
+	background-color: color-mix(in srgb, black calc(var(--contrast) * 24%), transparent);
+}
+
+/* Restore native scrolling on the inner scroller. The outer prosemark theme
+   forces `overflow: visible !important` + a `clip-path` inset (it relies on
+   an ancestor `EditorScrollContainer` to scroll the document column). Inside
+   the fixed-height mermaid panel we need the scroller itself to scroll, and
+   we don't want the document-column clip-path. The `!important` is required
+   to beat the outer rule's `!important` even at higher specificity. */
+.cm-mermaid-canvas .cm-mermaid-canvas-editor .cm-scroller {
+	overflow: auto !important;
+	clip-path: none;
+}
+
+/* Reset the outer prosemark theme's `.cm-selectionLayer` clip/contain
+   hack, which was scoped to the outer document column and would clip
+   drawSelection's painted rects inside the inner panel. */
+.cm-mermaid-canvas .cm-mermaid-canvas-editor .cm-selectionLayer {
+	clip-path: none;
+	width: auto;
+	height: auto;
+	contain: none;
+}
+
+/* The inner source editor mounts `drawSelection()`. Keep the browser-native
+   `::selection` layer invisible in this nested editor so only CodeMirror's
+   `.cm-selectionBackground` rects render. */
+.cm-mermaid-canvas .cm-mermaid-canvas-editor .cm-content::selection,
+.cm-mermaid-canvas .cm-mermaid-canvas-editor .cm-content ::selection,
+.cm-mermaid-canvas .cm-mermaid-canvas-editor .cm-line::selection,
+.cm-mermaid-canvas .cm-mermaid-canvas-editor .cm-line ::selection {
+	background-color: transparent !important;
+}
+
+.cm-mermaid-canvas-viewport.is-dragging {
+	cursor: grabbing;
+}
+
+.cm-mermaid-canvas-stage {
+	position: absolute;
+	top: 0;
+	left: 0;
+	transform-origin: 0 0;
+}
+
+.cm-mermaid-canvas-stage svg {
+	display: block;
+	max-width: none;
+}
+
+/* Writer's diagram look, carried over from the beautiful-mermaid renderer:
+   accent arrowheads, muted edge labels in bordered boxes, dashed sequence
+   lifelines, open subgraphs. Only paint changes: anything that alters the
+   width of text (weight, family, size) would break the layout Pele measured,
+   so labels keep Pele's font. */
+.cm-mermaid-canvas-stage .pele-marker[fill="var(--_l)"] {
+	fill: var(--pele-accent);
+}
+
+/* Unfilled markers are drawn by stroke. Closed ones (inheritance triangles,
+   aggregation diamonds) stay hollow: in UML that is their meaning. Open
+   ones are a bare "V" (the requirement diagram's `satisfies` arrow); filling
+   the path closes it into a solid triangle like every other arrowhead. Only
+   in these two types: ER crow's feet and flowchart crosses are open paths
+   too, and must not be filled. */
+.cm-mermaid-canvas-stage :is(.pele-class, .pele-requirement) .pele-marker:not([fill]) {
+	stroke: var(--pele-accent);
+}
+
+.cm-mermaid-canvas-stage
+	:is(.pele-class, .pele-requirement)
+	.pele-marker:not([fill]):not([d*="Z"]) {
+	fill: var(--pele-accent);
+}
+
+.cm-mermaid-canvas-stage .pele-edge-label text {
+	fill: var(--pele-muted);
+}
+
+.cm-mermaid-canvas-stage .pele-flowchart .pele-edge-label rect {
+	stroke: var(--pele-border);
+}
+
+.cm-mermaid-canvas-stage .pele-lifeline {
+	stroke-dasharray: 6 4;
+}
+
+.cm-mermaid-canvas-stage .pele-flowchart .pele-cluster > rect {
+	fill: var(--pele-bg);
+	fill-opacity: 1;
+}
+
+.cm-mermaid-canvas-stage svg.pele-xychart .pele-grid {
+	stroke: var(--pele-border);
+	stroke-dasharray: 0 8;
+	stroke-linecap: round;
+	stroke-width: 2px;
+}
+
+/* XY charts stay in the accent's hue rather than the categorical palette, so
+   a bar and a line over the same months read as one family. Pele fills bars
+   solid; a full-strength accent block dominates the note, so bars are a tint
+   of the accent with an accent outline, and the line carries the strong
+   colour. */
+.cm-mermaid-canvas-stage svg.pele-xychart {
+	--pele-series-1: color-mix(in srgb, var(--accent) 28%, var(--bg-base));
+	--pele-series-2: color-mix(in srgb, var(--accent) 75%, var(--fg-base));
+	--pele-series-3: color-mix(in srgb, var(--accent) 45%, var(--fg-base));
+	--pele-series-4: color-mix(in srgb, var(--accent) 20%, var(--fg-base));
+}
+
+.cm-mermaid-canvas-stage svg.pele-xychart .pele-bars rect {
+	stroke: var(--accent);
+	stroke-width: 1.5px;
+	rx: 4px;
+}
+
+.cm-mermaid-canvas-edit,
+.cm-mermaid-canvas-zoom-btn,
+.cm-mermaid-canvas-icon-btn {
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	background-color: var(--surface-card);
+	color: var(--text-secondary);
+	cursor: pointer;
+	font: inherit;
+	line-height: 1;
+	opacity: 0;
+	transition:
+		opacity 120ms ease-out,
+		background-color 120ms ease-out,
+		color 120ms ease-out;
+}
+
+.cm-mermaid-canvas:hover .cm-mermaid-canvas-edit,
+.cm-mermaid-canvas:focus-within .cm-mermaid-canvas-edit,
+.cm-mermaid-canvas:hover .cm-mermaid-canvas-zoom-btn,
+.cm-mermaid-canvas:focus-within .cm-mermaid-canvas-zoom-btn,
+.cm-mermaid-canvas:hover .cm-mermaid-canvas-icon-btn,
+.cm-mermaid-canvas:focus-within .cm-mermaid-canvas-icon-btn {
+	opacity: 1;
+}
+
+.cm-mermaid-canvas-edit:hover,
+.cm-mermaid-canvas-zoom-btn:hover,
+.cm-mermaid-canvas-icon-btn:hover {
+	background-color: var(--surface-subtle);
+	color: var(--text-primary);
+}
+
+.cm-mermaid-canvas-top {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 4px;
+}
+
+.cm-mermaid-canvas-edit {
+	width: 28px;
+	height: 28px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+}
+
+.cm-mermaid-canvas-edit.is-active {
+	border-color: color-mix(in srgb, var(--accent) 24%, var(--border-color));
+	background-color: color-mix(in srgb, var(--accent) 6%, var(--surface-card));
+	color: color-mix(in srgb, var(--accent) 26%, var(--text-secondary));
+}
+
+.cm-mermaid-canvas-button-icon {
+	width: 16px;
+	height: 16px;
+	stroke-width: 2;
+	flex: none;
+}
+
+.cm-mermaid-canvas-icon-btn {
+	width: 28px;
+	height: 28px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 14px;
+	padding: 0;
+}
+
+.cm-mermaid-canvas-zoom {
+	position: absolute;
+	bottom: 8px;
+	right: 8px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.cm-mermaid-canvas-zoom-btn {
+	width: 28px;
+	height: 28px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 16px;
+	padding: 0;
+}
+
+/* Render errors inside the canvas stage so the surrounding frame + zoom
+   controls + (when open) the inline editor panel stay mounted. The user
+   can then fix the source in-place. Pele's syntax errors quote the line and
+   point at the column with `^`, so the message keeps its line breaks and
+   alignment in the code font. */
+.cm-mermaid-canvas-error {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 1.5em 2em;
+	overflow: auto;
+}
+
+.cm-mermaid-canvas-error-title {
+	color: var(--pele-critical);
+	font-family: var(--ui-font);
+	font-size: 0.9em;
+	font-weight: 600;
+}
+
+.cm-mermaid-canvas-error-msg {
+	margin: 0;
+	max-width: 100%;
+	color: var(--text-secondary);
+	font-family: var(
+		--pm-code-font,
+		var(--mono-font, "SF Mono", Menlo, Monaco, Consolas, monospace)
+	);
+	font-size: 0.8em;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
+
+/* Fullscreen overlay: fixed-position div that fills the viewport and hosts
+   a fresh canvas. Plain div (not <dialog>) so layering and event handling
+   stay under our control. Controls inside the fullscreen canvas stay
+   visible regardless of hover/focus so the user has obvious affordances
+   on first paint.
+
+   Enter/exit animation: backdrop fades, canvas scales 0.95 → 1 and fades.
+   The base rule below is the closed state; `.is-open` (added one frame
+   after mount, removed before teardown) is the open state. JS waits for
+   the canvas's `transitionend` before removing the overlay from the DOM
+   so the exit animation has time to play. */
+.cm-mermaid-fullscreen {
+	position: fixed;
+	inset: 0;
+	z-index: 9999;
+	background-color: color-mix(in srgb, var(--bg-base) 92%, transparent);
+	backdrop-filter: blur(4px);
+	overflow: hidden;
+	opacity: 0;
+	transition: opacity 180ms ease-out;
+}
+
+.cm-mermaid-fullscreen.is-open {
+	opacity: 1;
+}
+
+.cm-mermaid-fullscreen-canvas {
+	width: 100%;
+	height: 100%;
+	border: none;
+	border-radius: 0;
+	background-color: transparent;
+	transform: scale(0.95);
+	opacity: 0;
+	transition:
+		transform 180ms ease-out,
+		opacity 180ms ease-out;
+}
+
+.cm-mermaid-fullscreen.is-open .cm-mermaid-fullscreen-canvas {
+	transform: scale(1);
+	opacity: 1;
+}
+
+/* Inset the button clusters further from the edges in fullscreen so they
+   don't crowd the viewport corners. */
+.cm-mermaid-fullscreen-canvas .cm-mermaid-canvas-top {
+	top: 16px;
+	right: 16px;
+}
+
+.cm-mermaid-fullscreen-canvas .cm-mermaid-canvas-zoom {
+	bottom: 16px;
+	right: 16px;
+}
+
+.cm-mermaid-fullscreen-canvas .cm-mermaid-canvas-icon-btn,
+.cm-mermaid-fullscreen-canvas .cm-mermaid-canvas-zoom-btn {
+	opacity: 1;
+}

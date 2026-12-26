@@ -1,3 +1,4 @@
+.DS_Store
 .hutch/
 node_modules/
 build/
@@ -5,4 +6,5 @@ dist/
 artifacts/
 *.tsbuildinfo
 .cottontail-tmp/
-native/out/
+apps/desktop/native/out/
+.ref/
