@@ -104,4 +104,30 @@ describe("autosave", () => {
 		expect(saved?.diskContent).toBe("second draft");
 		expect(saved?.isDirty).toBe(false);
 	});
+
+	test("flushSaves writes an edit that is waiting for the throttle", async () => {
+		const { flushSaves } = await import("../src/mainview/lib/save");
+		const firstWrite = deferred<{ path: string; modified_at: number }>();
+		const written: string[] = [];
+		mockedInvoke.mockImplementation((command, args) => {
+			if (command === "read_file")
+				return Promise.resolve({ path: "/test.md", content: "", modified_at: 1 });
+			if (command === "write_file") {
+				written.push((args as { content: string }).content);
+				return written.length === 1
+					? firstWrite.promise
+					: Promise.resolve({ path: "/test.md", modified_at: 3 });
+			}
+			return Promise.resolve(null);
+		});
+		await useEditorStore.getState().openFile("/test.md");
+		useEditorStore.getState().updateContent("/test.md", "one");
+		useEditorStore.getState().updateContent("/test.md", "one two");
+		firstWrite.resolve({ path: "/test.md", modified_at: 2 });
+		await vi.advanceTimersByTimeAsync(10);
+		expect(written).toEqual(["one"]);
+
+		await expect(flushSaves()).resolves.toBe(true);
+		expect(written).toEqual(["one", "one two"]);
+	});
 });

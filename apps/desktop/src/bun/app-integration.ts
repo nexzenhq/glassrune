@@ -26,8 +26,12 @@ let lib: Lib | null | undefined;
 
 function load(): Lib | null {
 	if (lib !== undefined) return lib;
+	if (process.platform !== "darwin") {
+		lib = null;
+		return lib;
+	}
 	const path = resolve(PATHS.RESOURCES_FOLDER, "app/native/libglassrune.dylib");
-	if (process.platform !== "darwin" || !existsSync(path)) {
+	if (!existsSync(path)) {
 		console.warn(`app-integration: ${path} not found; native integrations disabled`);
 		lib = null;
 		return lib;
@@ -47,8 +51,20 @@ function takeString(native: Lib, ptr: Pointer): string {
 	}
 }
 
+/** GDI+ knows every installed family. Runs once per launch (backend/fonts.ts caches it). */
+function windowsFontFamilies(): string[] {
+	const { stdout } = Bun.spawnSync([
+		"powershell.exe",
+		"-NoProfile",
+		"-Command",
+		"[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Drawing; (New-Object System.Drawing.Text.InstalledFontCollection).Families.Name",
+	]);
+	return stdout.toString().split(/\r?\n/).filter(Boolean);
+}
+
 /** Installed font family names, unsorted (see backend/fonts.ts). */
 export function nativeFontFamilies(): string[] {
+	if (process.platform === "win32") return windowsFontFamilies();
 	const native = load();
 	if (!native) return [];
 	const ptr = native.glassrune_font_families();

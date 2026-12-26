@@ -13,7 +13,7 @@ export default {
 	},
 	runtime: {
 		// macOS: the main window hides on close and the app stays in the Dock.
-		exitOnLastWindowClosed: false,
+		exitOnLastWindowClosed: process.platform !== "darwin",
 	},
 	scripts: {
 		preBuild: "scripts/build-native.ts",
@@ -28,10 +28,14 @@ export default {
 		copy: {
 			"dist/index.html": "views/mainview/index.html",
 			"dist/assets": "views/mainview/assets",
-			// Native window effects (vibrancy, min size), built by preBuild.
-			"native/out/libglassrune.dylib": "native/libglassrune.dylib",
-			// The `glassrune` shell launcher (Writer's writer_cli.rs).
-			"cli/glassrune": "cli/glassrune",
+			...(process.platform === "darwin"
+				? {
+						// Native window effects (vibrancy, min size), built by preBuild.
+						"native/out/libglassrune.dylib": "native/libglassrune.dylib",
+						// The `glassrune` shell launcher (Writer's writer_cli.rs).
+						"cli/glassrune": "cli/glassrune",
+					}
+				: {}),
 		},
 		// Ignore Vite output in watch mode — HMR handles view rebuilds separately
 		watchIgnore: ["dist/**", "native/out/**"],

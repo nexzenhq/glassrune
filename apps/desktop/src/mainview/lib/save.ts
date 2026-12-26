@@ -35,7 +35,8 @@ function requireStore(): SaveStoreAccess {
 interface SaveController {
 	lastSaveTime: number;
 	timer: ReturnType<typeof setTimeout> | null;
-	inFlight: boolean;
+	/** The write in progress, if any. */
+	saving: Promise<void> | null;
 	pending: boolean;
 }
 
@@ -47,7 +48,7 @@ function getSaveController(path: string): SaveController {
 		controller = {
 			lastSaveTime: 0,
 			timer: null,
-			inFlight: false,
+			saving: null,
 			pending: false,
 		};
 		saveControllers.set(path, controller);
@@ -62,7 +63,7 @@ function clearSaveTimer(controller: SaveController) {
 }
 
 function cleanupSaveController(path: string, controller: SaveController) {
-	if (controller.inFlight || controller.pending || controller.timer) return;
+	if (controller.saving || controller.pending || controller.timer) return;
 	saveControllers.delete(path);
 }
 
@@ -73,7 +74,7 @@ export function scheduleSave(path: string) {
 }
 
 export function isSaveInFlight(path: string) {
-	return saveControllers.get(path)?.inFlight === true;
+	return Boolean(saveControllers.get(path)?.saving);
 }
 
 export function cancelSave(path: string) {
@@ -85,8 +86,26 @@ export function cancelSave(path: string) {
 	cleanupSaveController(path, controller);
 }
 
+/** Write every pending edit now instead of waiting for the throttle. Called
+ *  before a window closes. Resolves to false when an edit could not be saved. */
+export async function flushSaves(): Promise<boolean> {
+	const paths = [...saveControllers.keys()];
+	await Promise.all(paths.map(flushSave));
+	return paths.every((path) => !storeAccess?.getOpenFile(path)?.isDirty);
+}
+
+async function flushSave(path: string) {
+	// Edits made during a write queue another one, so go until nothing is left.
+	for (;;) {
+		const controller = saveControllers.get(path);
+		if (!controller) return;
+		clearSaveTimer(controller);
+		await (controller.saving ?? performSave(path, controller));
+	}
+}
+
 function queueSave(path: string, controller: SaveController) {
-	if (controller.inFlight) return;
+	if (controller.saving) return;
 
 	clearSaveTimer(controller);
 
@@ -126,21 +145,23 @@ function serializeForSave(file: OpenFile) {
 	return applyFileProcessing(serializeDocument(file.frontmatter, file.content));
 }
 
-async function performSave(path: string, controller = getSaveController(path)) {
-	if (controller.inFlight) return;
-
+function performSave(path: string, controller: SaveController): Promise<void> {
 	const store = requireStore();
 	const file = store.getOpenFile(path);
 	if (!file || !file.isDirty) {
 		controller.pending = false;
 		cleanupSaveController(path, controller);
-		return;
+		return Promise.resolve();
 	}
 
-	controller.inFlight = true;
 	controller.pending = false;
 	controller.lastSaveTime = Date.now();
+	controller.saving = writeFile(path, controller, file);
+	return controller.saving;
+}
 
+async function writeFile(path: string, controller: SaveController, file: OpenFile) {
+	const store = requireStore();
 	const full = serializeForSave(file);
 	let shouldReschedule = false;
 
@@ -157,7 +178,7 @@ async function performSave(path: string, controller = getSaveController(path)) {
 		const message = err instanceof Error ? err.message : String(err);
 		store.setSaveError(path, message);
 	} finally {
-		controller.inFlight = false;
+		controller.saving = null;
 
 		const needsFollowUpSave = controller.pending || shouldReschedule;
 		if (needsFollowUpSave) {

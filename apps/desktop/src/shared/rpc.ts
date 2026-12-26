@@ -225,6 +225,8 @@ export type AppRPC = {
 			opener_open_url: Req<{ url: string }, void>;
 			opener_open_path: Req<{ path: string }, void>;
 			window_close: Req<NoParams, void>;
+			window_minimize: Req<NoParams, void>;
+			window_toggle_maximize: Req<NoParams, void>;
 			app_quit: Req<NoParams, void>;
 			show_context_menu: Req<{ items: NativeMenuItem[] }, void>;
 		};
@@ -236,7 +238,10 @@ export type AppRPC = {
 		};
 	}>;
 	webview: RPCSchema<{
-		requests: {};
+		requests: {
+			/** Write pending edits before the window goes away; false if one failed. */
+			flush_saves: Req<NoParams, boolean>;
+		};
 		messages: {
 			"fs:file-changed": FileChangeEvent;
 			"fs:directory-changed": FileChangeEvent;

@@ -88,6 +88,15 @@
 			"default": "dark"
 		},
 		{
+			"key": "appearance.always-transparent",
+			"label": "Always Transparent",
+			"description": "Keep the blur when Glassrune is in the background. On Windows, this needs Windows 11 22H2 or newer.",
+			"category": "Appearance",
+			"type": "boolean",
+			"scope": "global",
+			"default": false
+		},
+		{
 			"key": "appearance.sidebar-width",
 			"label": "Sidebar Width",
 			"description": "Default sidebar width in pixels",

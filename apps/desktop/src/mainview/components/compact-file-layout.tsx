@@ -21,6 +21,7 @@ import {
 } from "@/hooks/use-tabs";
 import { openStandaloneFile } from "@/hooks/use-open-drop";
 import { getFileName } from "@/lib/paths";
+import { CHROME_INSET } from "@/lib/platform";
 
 const PICKER_POPUP_ID = "compact-file-picker-popup";
 const PICKER_ANIMATION_MS = 260;
@@ -347,8 +348,7 @@ export function CompactFileLayout() {
 				style={{
 					height:
 						"calc(var(--chrome-control-height) + var(--chrome-control-padding) * 2)",
-					padding:
-						"var(--chrome-control-padding) 12px var(--chrome-control-padding) 92px",
+					padding: `var(--chrome-control-padding) 12px var(--chrome-control-padding) ${CHROME_INSET.left}px`,
 				}}
 			>
 				<CompactNavControls />

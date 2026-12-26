@@ -32,14 +32,21 @@ import {
 	type RegisteredWindow,
 } from "./backend/window-registry";
 import { startFileWatcher, startWorkspaceWatcher } from "./backend/watcher";
+import { toWebviewPaths } from "./backend/wire-paths";
 import { WorkspaceService } from "./backend/workspace";
 import { createHandlers, type AppBridge, type NativeBridge } from "./handlers";
 import {
-	applyVibrancy,
+	allowTransparentWebView,
+	canUseAcrylic,
+	createBackdrop,
 	setContentMinSize,
 	setHasShadow,
 	titleBarDoubleClick,
 } from "./window-effects";
+
+const isMac = process.platform === "darwin";
+const isWindows = process.platform === "win32";
+const ALWAYS_TRANSPARENT_KEY = "appearance.always-transparent";
 
 const DEV_SERVER_PORT = 5173;
 const DEV_SERVER_URL = `http://localhost:${DEV_SERVER_PORT}`;
@@ -49,6 +56,7 @@ const DEV_SERVER_URL = `http://localhost:${DEV_SERVER_PORT}`;
 const WINDOW_SIZE = { width: 1200, height: 800 };
 const MIN_SIZE = { width: 800, height: 500 };
 const SHOW_FALLBACK_MS = 3000;
+const FLUSH_TIMEOUT_MS = 3000;
 
 // Traffic lights, absolute (close button's top-left, in points from the
 // window's top-left). Writer's Tauri `trafficLightPosition {x: 20, y: 29}`
@@ -70,8 +78,10 @@ const store = new AppDataStore(dataDir);
 console.log(`App data: ${dataDir}`);
 const assets = startAssetServer();
 
-/** The `glassrune` shell launcher shipped in the bundle (cli/glassrune). */
+/** The `glassrune` shell launcher shipped in the bundle (cli/glassrune).
+ *  It is a macOS shell script, so other platforms go without. */
 const cliSource = (() => {
+	if (!isMac) return null;
 	const path = resolve(PATHS.RESOURCES_FOLDER, "app/cli/glassrune");
 	return existsSync(path) ? path : null;
 })();
@@ -103,20 +113,35 @@ async function getMainViewUrl(): Promise<string> {
 	return "views://mainview/index.html";
 }
 
+const acrylic = canUseAcrylic();
+if (acrylic) allowTransparentWebView();
+/** Without a blur to show (Windows 10), the page paints a solid background. */
+const isTransparent = isMac || acrylic;
+
 const baseUrl = await getMainViewUrl();
-/** The webview reads `assetBase` synchronously for `convertFileSrc`. */
-const viewUrl = `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}assetBase=${encodeURIComponent(assets.base)}`;
+/** The webview reads these synchronously: `assetBase` for `convertFileSrc`,
+ *  `solid` for the theme. */
+const viewParams = new URLSearchParams({
+	assetBase: assets.base,
+	...(isTransparent ? {} : { solid: "1" }),
+});
+const viewUrl = `${baseUrl}?${viewParams}`;
 
 // -- Window registry (Writer's AppState + per-window labels) --
 
 interface AppWindow extends RegisteredWindow {
 	win: BrowserWindow;
 	emit<K extends keyof WebviewMessages>(name: K, payload: WebviewMessages[K]): void;
+	/** Write pending edits; false when the page failed to or took too long. */
+	flush(): Promise<boolean>;
+	/** Re-read the settings that live on the native window. */
+	syncBackdrop(): void;
 }
 
 const windows = new WindowRegistry<AppWindow>();
 let focusedId: number | null = null;
-/** Set once a quit starts, so hide-on-close never vetoes it. */
+/** Set once pending edits are written and the quit goes ahead, so
+ *  hide-on-close never vetoes it. */
 let quitting = false;
 
 // Context-menu clicks are app-global in Electrobun; route them to the window
@@ -285,7 +310,14 @@ function createAppWindow({
 		name: K,
 		payload: WebviewMessages[K],
 	) => {
-		(rpc.send as unknown as Record<string, (p: unknown) => void>)[name](payload);
+		(rpc.send as unknown as Record<string, (p: unknown) => void>)[name](
+			isWindows ? toWebviewPaths(payload) : payload,
+		);
+	};
+
+	const toggleMaximizeWindow = () => {
+		if (win?.isMaximized()) win.unmaximize();
+		else win?.maximize();
 	};
 
 	const native: NativeBridge = {
@@ -305,6 +337,8 @@ function createAppWindow({
 		},
 		// Goes through windowShouldClose, so the main window hides instead.
 		closeWindow: () => win?.requestClose(),
+		minimizeWindow: () => win?.minimize(),
+		toggleMaximizeWindow,
 	};
 
 	const watcherEvents = {
@@ -356,7 +390,8 @@ function createAppWindow({
 			messages: {
 				ready: () => show("ready"),
 				title_bar_double_click: () => {
-					if (win) titleBarDoubleClick(win);
+					if (!isMac) toggleMaximizeWindow();
+					else if (win) titleBarDoubleClick(win);
 				},
 			},
 		},
@@ -366,22 +401,42 @@ function createAppWindow({
 		title: "",
 		url: viewUrl,
 		rpc,
+		// Inset traffic lights on macOS. Elsewhere this drops the system title bar,
+		// and the page draws its own window buttons.
 		titleBarStyle: "hiddenInset",
-		transparent: true,
+		transparent: isTransparent,
 		hidden: true,
 		frame: { ...WINDOW_SIZE },
 	});
 	if (isMain) win.center();
 	else positionNewWindow(win);
-	win.setWindowButtonPosition(TRAFFIC_LIGHTS.x, TRAFFIC_LIGHTS.y);
-	applyVibrancy(win);
+	if (isMac) win.setWindowButtonPosition(TRAFFIC_LIGHTS.x, TRAFFIC_LIGHTS.y);
+	const setBackdrop = createBackdrop(win);
+	const syncBackdrop = () => {
+		state.settings.reloadGlobal();
+		setBackdrop(state.settings.getGlobalOrDefault(ALWAYS_TRANSPARENT_KEY) === true);
+	};
+	syncBackdrop();
 	setHasShadow(win, true);
 	setContentMinSize(win, MIN_SIZE.width, MIN_SIZE.height);
-	if (!installDropHandler(win, onWindowDrop))
+	if (isMac && !installDropHandler(win, onWindowDrop))
 		console.warn(`window ${win.id}: file drops not routed`);
 	setTimeout(() => show("fallback"), SHOW_FALLBACK_MS);
 
-	const entry: AppWindow = { id: win.id, isMain, state, win, emit };
+	const flush = () =>
+		Promise.race([
+			rpc.request.flush_saves().catch(() => false),
+			Bun.sleep(FLUSH_TIMEOUT_MS).then(() => false),
+		]);
+	const entry: AppWindow = {
+		id: win.id,
+		isMain,
+		state,
+		win,
+		emit,
+		flush,
+		syncBackdrop,
+	};
 	windows.add(entry);
 
 	const id = win.id;
@@ -393,13 +448,20 @@ function createAppWindow({
 	});
 	// macOS: the main window hides instead of closing, keeping its workspace,
 	// so a Dock click brings it straight back (Writer's CloseRequested).
-	if (isMain) {
-		win.on("will-close", (event) => {
-			if (quitting) return;
-			(event as { response?: { allow: boolean } }).response = { allow: false };
+	// Any other window writes its pending edits first, then closes for real.
+	let flushed = false;
+	win.on("will-close", (event) => {
+		if (quitting || flushed) return;
+		(event as { response?: { allow: boolean } }).response = { allow: false };
+		if (isMain && isMac) {
 			win?.hide();
+			return;
+		}
+		void flush().then(() => {
+			flushed = true;
+			win?.requestClose();
 		});
-	}
+	});
 	win.on("close", () => {
 		windows.remove(id)?.state.dispose();
 		if (focusedId === id) focusedId = null;
@@ -462,7 +524,10 @@ function buildAppMenu(): ApplicationMenuItemConfig[] {
 	];
 }
 
+// Elsewhere this would be a menu bar under the title; the page handles the same
+// shortcuts there.
 function refreshAppMenu() {
+	if (!isMac) return;
 	ApplicationMenu.setApplicationMenu(buildAppMenu());
 }
 
@@ -528,6 +593,9 @@ const appBridge: AppBridge = {
 	},
 	listSystemFonts: () => listSystemFonts(nativeFontFamilies),
 	recentWorkspacesChanged: refreshDockMenu,
+	globalSettingsChanged: () => {
+		for (const entry of windows.all()) entry.syncBackdrop();
+	},
 	quit: () => {
 		Utils.quit();
 	},
@@ -535,8 +603,18 @@ const appBridge: AppBridge = {
 
 // -- Boot --
 
-Electrobun.events.on("before-quit", () => {
-	quitting = true;
+// Every quit (menu, Dock, shortcut, last window closed) asks here first. Hold
+// it until each window has written its pending edits, then quit for real.
+let flushingForQuit = false;
+Electrobun.events.on("before-quit", (event) => {
+	if (quitting) return;
+	(event as { response?: { allow: boolean } }).response = { allow: false };
+	if (flushingForQuit) return;
+	flushingForQuit = true;
+	void Promise.all(windows.all().map((entry) => entry.flush())).then(() => {
+		quitting = true;
+		Utils.quit();
+	});
 });
 
 // Dock click with every window hidden: bring the main window back.

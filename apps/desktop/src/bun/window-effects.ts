@@ -1,19 +1,20 @@
-// Native window effects Electrobun 2.0.7 doesn't expose (vibrancy, content
-// min size, shadow on transparent windows). Backed by native/macos/
-// window_effects.m, compiled by scripts/build-native.ts and copied into the
-// bundle at app/native/libglassrune.dylib.
+// Native window effects Electrobun 2.0.7 doesn't expose (background blur,
+// content min size, shadow on transparent windows). The macOS ones are backed
+// by native/macos/window_effects.m, compiled by scripts/build-native.ts and
+// copied into the bundle at app/native/libglassrune.dylib. The Windows ones
+// call system DLLs directly.
 
 import { dlopen, FFIType, type Pointer } from "bun:ffi";
 import { existsSync } from "node:fs";
+import { release } from "node:os";
 import { resolve } from "node:path";
 import { PATHS, type BrowserWindow } from "electrobun/main";
 
 // AppKit enum values (NSVisualEffectView.h).
-export const VisualEffectMaterial = { HudWindow: 13 } as const;
-export const VisualEffectState = {
+const VisualEffectMaterial = { HudWindow: 13 } as const;
+const VisualEffectState = {
 	FollowsWindowActiveState: 0,
 	Active: 1,
-	Inactive: 2,
 } as const;
 
 const symbols = {
@@ -40,8 +41,12 @@ let lib: Lib | null | undefined;
 
 function load(): Lib | null {
 	if (lib !== undefined) return lib;
+	if (process.platform !== "darwin") {
+		lib = null;
+		return lib;
+	}
 	const path = resolve(PATHS.RESOURCES_FOLDER, "app/native/libglassrune.dylib");
-	if (process.platform !== "darwin" || !existsSync(path)) {
+	if (!existsSync(path)) {
 		console.warn(`window-effects: ${path} not found; native effects disabled`);
 		lib = null;
 		return lib;
@@ -55,20 +60,6 @@ function withPtr(win: BrowserWindow, run: (lib: Lib, ptr: Pointer) => void) {
 	const ptr = win.ptr;
 	if (!native || !ptr) return;
 	run(native, ptr);
-}
-
-/** Writer's `windowEffects: { effects: ["hudWindow"], state:
- *  "followsWindowActiveState" }`. */
-export function applyVibrancy(
-	win: BrowserWindow,
-	material: number = VisualEffectMaterial.HudWindow,
-	state: number = VisualEffectState.FollowsWindowActiveState,
-) {
-	withPtr(win, (native, ptr) => {
-		if (!native.glassrune_apply_vibrancy(ptr, material, state)) {
-			console.warn("window-effects: vibrancy not applied (no content view)");
-		}
-	});
 }
 
 /** Writer's `minWidth` / `minHeight` (content size, in points). */
@@ -87,4 +78,107 @@ export function setHasShadow(win: BrowserWindow, hasShadow: boolean) {
  *  nothing, per the user's macOS setting. */
 export function titleBarDoubleClick(win: BrowserWindow) {
 	withPtr(win, (native, ptr) => native.glassrune_title_bar_double_click(ptr));
+}
+
+// -- Blur behind the window --
+
+// Windows 11 22H2 added system backdrops (DWMWA_SYSTEMBACKDROP_TYPE).
+const ACRYLIC_BUILD = 22621;
+const DWMWA_SYSTEMBACKDROP_TYPE = 38;
+const DWMSBT_ACRYLIC = 3;
+const WM_NCACTIVATE = 0x0086;
+
+const wide = (text: string) => Buffer.from(`${text}\0`, "utf16le");
+
+/** True on Windows builds that can draw an Acrylic backdrop behind the window. */
+export function canUseAcrylic() {
+	return process.platform === "win32" && Number(release().split(".")[2]) >= ACRYLIC_BUILD;
+}
+
+/** Makes WebView2 paint a transparent page background. Must run before the
+ *  first webview is created. */
+export function allowTransparentWebView() {
+	const kernel = dlopen("kernel32.dll", {
+		SetEnvironmentVariableW: {
+			args: [FFIType.ptr, FFIType.ptr],
+			returns: FFIType.i32,
+		},
+	});
+	// WebView2 reads this when it creates a webview; alpha 0 is the only
+	// see-through value it allows.
+	kernel.symbols.SetEnvironmentVariableW(
+		wide("WEBVIEW2_DEFAULT_BACKGROUND_COLOR"),
+		wide("0"),
+	);
+	kernel.close();
+}
+
+const openWindowsLibs = () => ({
+	dwm: dlopen("dwmapi.dll", {
+		DwmExtendFrameIntoClientArea: {
+			args: [FFIType.ptr, FFIType.ptr],
+			returns: FFIType.i32,
+		},
+		DwmSetWindowAttribute: {
+			args: [FFIType.ptr, FFIType.u32, FFIType.ptr, FFIType.u32],
+			returns: FFIType.i32,
+		},
+	}).symbols,
+	user32: dlopen("user32.dll", {
+		IsIconic: { args: [FFIType.ptr], returns: FFIType.i32 },
+		PostMessageW: {
+			args: [FFIType.ptr, FFIType.u32, FFIType.u64, FFIType.i64],
+			returns: FFIType.i32,
+		},
+	}).symbols,
+});
+let windowsLibs: ReturnType<typeof openWindowsLibs> | undefined;
+
+function windowsBackdrop(win: BrowserWindow) {
+	windowsLibs ??= openWindowsLibs();
+	const { dwm, user32 } = windowsLibs;
+	let keepWhenInactive = false;
+	if (win.ptr) {
+		// Margins of -1 extend the frame over the whole window, so the backdrop
+		// shows through the page.
+		dwm.DwmExtendFrameIntoClientArea(win.ptr, new Int32Array([-1, -1, -1, -1]));
+		const failed = dwm.DwmSetWindowAttribute(
+			win.ptr,
+			DWMWA_SYSTEMBACKDROP_TYPE,
+			new Int32Array([DWMSBT_ACRYLIC]),
+			4,
+		);
+		if (failed) console.warn(`window-effects: Acrylic not applied (HRESULT ${failed})`);
+	}
+	// Windows swaps Acrylic for a solid color once the frame turns inactive.
+	// Marking the frame active again keeps the system blur, with no timer or
+	// redraw of our own. Minimizing also blurs, and doing this then would leave
+	// the restored window drawn as inactive.
+	win.on("blur", () => {
+		if (keepWhenInactive && win.ptr && !user32.IsIconic(win.ptr))
+			user32.PostMessageW(win.ptr, WM_NCACTIVATE, 1, 0);
+	});
+	return (always: boolean) => {
+		keepWhenInactive = always;
+	};
+}
+
+function macBackdrop(win: BrowserWindow) {
+	return (always: boolean) =>
+		withPtr(win, (native, ptr) => {
+			const state = always
+				? VisualEffectState.Active
+				: VisualEffectState.FollowsWindowActiveState;
+			if (!native.glassrune_apply_vibrancy(ptr, VisualEffectMaterial.HudWindow, state)) {
+				console.warn("window-effects: vibrancy not applied (no content view)");
+			}
+		});
+}
+
+/** Blurs what is behind `win`: vibrancy on macOS, Acrylic on Windows 11.
+ *  The returned setter says whether the blur stays while the window is in the
+ *  background; call it once to apply the starting state. */
+export function createBackdrop(win: BrowserWindow): (always: boolean) => void {
+	if (process.platform === "darwin") return macBackdrop(win);
+	return canUseAcrylic() ? windowsBackdrop(win) : () => {};
 }

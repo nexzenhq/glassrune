@@ -44,12 +44,22 @@ function dispatch(name: string, payload: unknown) {
 	for (const listener of [...set]) listener({ event: name, id: 0, payload });
 }
 
+let flushHandler: () => Promise<boolean> = async () => true;
+
+/** What to run when the main process is about to close this window. */
+export function setFlushHandler(handler: () => Promise<boolean>) {
+	flushHandler = handler;
+}
+
 function createRpc(Electroview: typeof ElectroviewClass) {
 	return Electroview.defineRPC<AppRPC>({
 		// Tauri's invoke has no timeout; dialogs and big workspace walks can
 		// legitimately take longer than Electrobun's 1s default.
 		maxRequestTime: Infinity,
 		handlers: {
+			requests: {
+				flush_saves: () => flushHandler(),
+			},
 			messages: {
 				"*": (name, payload) => dispatch(String(name), payload),
 			},
@@ -169,6 +179,14 @@ export function installTitleBarDoubleClick(): void {
 
 export function closeCurrentWindow(): Promise<void> {
 	return invoke("window_close");
+}
+
+export function minimizeCurrentWindow(): Promise<void> {
+	return invoke("window_minimize");
+}
+
+export function toggleMaximizeCurrentWindow(): Promise<void> {
+	return invoke("window_toggle_maximize");
 }
 
 export function quitApp(): Promise<void> {

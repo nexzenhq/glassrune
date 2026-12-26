@@ -3,6 +3,7 @@ import { useUIStore } from "@/stores/ui-store";
 import { useEditorStore } from "@/stores/editor-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { toggleSidebar } from "@/hooks/use-sidebar";
+import { openPreferences } from "@/hooks/use-menu-events";
 import { resetZoom, zoomIn, zoomOut } from "@/hooks/zoom-api";
 import { getWorkspaceChromeMode } from "@/lib/compact-mode";
 import { closeWindow } from "@/lib/ipc";
@@ -109,6 +110,13 @@ export function useKeyboardShortcuts() {
 				e.preventDefault();
 				if (e.repeat) return;
 				if (root || isCommandPaletteOpen) toggleCommandPalette("create-file");
+				return;
+			}
+
+			// Cmd+, — preferences. On macOS the app menu gets the chord first.
+			if (mod && e.key === ",") {
+				e.preventDefault();
+				openPreferences();
 				return;
 			}
 
