@@ -1,0 +1,27 @@
+---
+import { REPO, WRITER } from "@/lib/site";
+---
+
+<footer class="mt-24 border-t border-line text-haze">
+	<div class="page flex flex-wrap justify-between gap-x-12 gap-y-4 py-10 text-sm">
+		<p class="max-w-prose">
+			Free software under GPL-3.0. A port of{" "}
+			<a href={WRITER} class="link">
+				Writer Computer
+			</a>{" "}
+			by joelbqz.
+		</p>
+		<ul class="flex gap-6">
+			<li>
+				<a href={REPO} class="hover:text-frost">
+					Source code
+				</a>
+			</li>
+			<li>
+				<a href={`${REPO}/issues/new`} class="hover:text-frost">
+					Report a bug
+				</a>
+			</li>
+		</ul>
+	</div>
+</footer>

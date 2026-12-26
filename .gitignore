@@ -5,6 +5,7 @@ build/
 dist/
 artifacts/
 *.tsbuildinfo
+.astro/
 .cottontail-tmp/
 apps/desktop/native/out/
 .ref/

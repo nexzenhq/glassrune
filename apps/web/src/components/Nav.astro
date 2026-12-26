@@ -1,0 +1,36 @@
+---
+import { REPO } from "@/lib/site";
+
+const links = [
+	{ label: "Docs", href: "/docs" },
+	{ label: "What's new", href: "/whats-new" },
+	{ label: "GitHub", href: REPO },
+];
+---
+
+<header class="relative z-10">
+	<nav aria-label="Main" class="page flex h-20 items-center justify-between gap-6">
+		<a href="/" class="flex items-center gap-2.5 text-lg font-semibold">
+			<svg viewBox="396 278 240 468" class="h-6" aria-hidden="true">
+				<path
+					d="M430 312V712M430 312 590 420 430 520 600 712"
+					class="stroke-ice"
+					fill="none"
+					stroke-width="52"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				></path>
+			</svg>
+			<span class="max-sm:sr-only">Glassrune</span>
+		</a>
+		<ul class="flex items-center gap-5 text-haze sm:gap-8">
+			{links.map(({ label, href }) => (
+				<li>
+					<a href={href} class="py-2 transition-colors hover:text-frost">
+						{label}
+					</a>
+				</li>
+			))}
+		</ul>
+	</nav>
+</header>

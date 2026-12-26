@@ -4,7 +4,7 @@ Glassrune is a local-first markdown editor built with Electrobun, Bun, React, Ta
 
 ## Monorepo
 
-This repo is a Bun workspace. `apps/desktop` is the Electrobun app, and everything below is about it. There is no shared package until something is actually shared.
+This repo is a Bun workspace. `apps/desktop` is the Electrobun app, and everything below is about it. `apps/web` is the website, with its own `AGENTS.md`. There is no shared package until something is actually shared.
 
 Run `bun install` at the root. Root scripts call into the apps (`bun run dev`, `bun run build`, `bun run verify`), or use `bun run --cwd apps/<app> <script>`.
 
