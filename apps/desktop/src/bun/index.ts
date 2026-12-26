@@ -144,6 +144,17 @@ let focusedId: number | null = null;
 /** Set once pending edits are written and the quit goes ahead, so
  *  hide-on-close never vetoes it. */
 let quitting = false;
+/** Settles when the quit in progress went ahead or was cancelled. */
+let pendingQuit: Promise<void> | null = null;
+
+/** Showing a window while the others are being saved for a quit would let it take
+ *  edits that nobody saves, so that waits until the quit is cancelled. */
+function unlessQuitting(show: () => void) {
+	if (!pendingQuit) return show();
+	void pendingQuit.then(() => {
+		if (!quitting) show();
+	});
+}
 
 // Context-menu clicks are app-global in Electrobun; route them to the window
 // that opened the menu.
@@ -170,8 +181,10 @@ async function confirmDiscard(action: "Close" | "Quit") {
 /** Show a window and bring it forward (`activate` alone does nothing for a
  *  window hidden by the last Cmd+W). */
 function revealWindow(entry: AppWindow) {
-	entry.win.show();
-	entry.win.activate();
+	unlessQuitting(() => {
+		entry.win.show();
+		entry.win.activate();
+	});
 }
 
 /** Queue an open on one window and nudge its frontend to drain it. */
@@ -395,8 +408,10 @@ function createAppWindow({
 		if (reason === "fallback" && shown) return;
 		if (!shown) console.log(`Showing window ${win.id} (${reason})`);
 		shown = true;
-		win.show();
-		win.activate();
+		unlessQuitting(() => {
+			win?.show();
+			win?.activate();
+		});
 	};
 
 	const rpc = BrowserView.defineRPC<AppRPC>({
@@ -638,13 +653,11 @@ const appBridge: AppBridge = {
 
 // Every quit (menu, Dock, shortcut, last window closed) asks here first. Hold
 // it until each window has written its pending edits, then quit for real.
-let flushingForQuit = false;
 async function flushForQuit() {
 	const entries = windows.all();
 	const saved = await Promise.all(entries.map((entry) => entry.flush()));
 	const unsaved = entries.find((_, i) => !saved[i]);
 	if (unsaved && !(await confirmDiscard("Quit"))) {
-		flushingForQuit = false;
 		for (const entry of windows.all()) entry.emit("input:resume", undefined);
 		revealWindow(unsaved);
 		return;
@@ -655,9 +668,9 @@ async function flushForQuit() {
 Electrobun.events.on("before-quit", (event) => {
 	if (quitting) return;
 	(event as { response?: { allow: boolean } }).response = { allow: false };
-	if (flushingForQuit) return;
-	flushingForQuit = true;
-	void flushForQuit();
+	pendingQuit ??= flushForQuit().finally(() => {
+		pendingQuit = null;
+	});
 });
 
 // Dock click with every window hidden: bring the main window back.
