@@ -152,8 +152,6 @@ ContextMenu.on("context-menu-clicked", (event) => {
 	contextMenuOwner?.(action);
 });
 
-/** Show a window and bring it forward (`activate` alone does nothing for a
- *  window hidden by the last Cmd+W). */
 /** Some edits did not reach the disk. True when the user gives them up. */
 async function confirmDiscard(action: "Close" | "Quit") {
 	const { response } = await Utils.showMessageBox({
@@ -168,6 +166,8 @@ async function confirmDiscard(action: "Close" | "Quit") {
 	return response === 1;
 }
 
+/** Show a window and bring it forward (`activate` alone does nothing for a
+ *  window hidden by the last Cmd+W). */
 function revealWindow(entry: AppWindow) {
 	entry.win.show();
 	entry.win.activate();

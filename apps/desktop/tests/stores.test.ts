@@ -91,6 +91,27 @@ describe("workspace-store", () => {
 		]);
 	});
 
+	test("an index that finishes before the folder is open still counts", async () => {
+		mockedInvoke.mockImplementation(async (cmd: string) => {
+			if (cmd === "open_workspace")
+				return { root: "/small", name: "small", file_count: 0, epoch: 7 };
+			if (cmd === "read_directory") {
+				useWorkspaceStore
+					.getState()
+					.completeIndex({ workspace: { root: "/small", epoch: 7 }, fileCount: 3 });
+				return [];
+			}
+			return null;
+		});
+
+		await useWorkspaceStore.getState().openWorkspace("/small");
+
+		expect(useWorkspaceStore.getState()).toMatchObject({
+			fileCount: 3,
+			isIndexing: false,
+		});
+	});
+
 	test("toggleDirectory expands and collapses", async () => {
 		mockedInvoke.mockResolvedValue([
 			{ name: "file.md", path: "/test/dir/file.md", is_dir: false },

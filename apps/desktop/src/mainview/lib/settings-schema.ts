@@ -17,6 +17,7 @@
  * values that map onto those settings.
  */
 
+import { detectPlatform } from "@/lib/platform";
 import schemaFile from "@shared/settings.schema.json";
 
 // ---------- Typed schema (contract) ----------
@@ -61,7 +62,16 @@ export type SettingDef = {
 	[Key in Exclude<KeysOfUnion<RawEntry>, keyof RawEntry>]?: SchemaField<RawEntry, Key>;
 };
 
-export const SETTINGS_SCHEMA: readonly SettingDef[] = schemaFile.settings;
+const settings: readonly SettingDef[] = schemaFile.settings;
+
+/** The schema names shortcuts the macOS way. */
+export const SETTINGS_SCHEMA =
+	detectPlatform() === "macos"
+		? settings
+		: settings.map((def) => ({
+				...def,
+				description: def.description?.replaceAll("Cmd+", "Ctrl+"),
+			}));
 
 // ---------- Theme primaries ----------
 

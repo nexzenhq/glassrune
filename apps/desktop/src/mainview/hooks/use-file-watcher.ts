@@ -6,17 +6,13 @@ import * as editorApi from "./editor-api";
 import * as tauri from "@/lib/ipc";
 import { cancelSave, isSaveInFlight } from "@/lib/save";
 import { isWorkspaceEventCurrent, type WorkspaceIdentity } from "@/lib/workspace-events";
+import type { IndexCompleteEvent } from "@/lib/ipc";
 import type { WriteResult } from "@/types/fs";
 
 interface FileChangePayload {
 	path: string;
 	kind: "modified" | "created" | "deleted" | "renamed";
 	workspace: WorkspaceIdentity | null;
-}
-
-interface IndexCompletePayload {
-	workspace: WorkspaceIdentity;
-	fileCount: number;
 }
 
 const WATCHER_DEBUG = import.meta.env.DEV;
@@ -51,19 +47,8 @@ export function useFileWatcher() {
 			});
 		});
 
-		const unlistenIndexComplete = listen<IndexCompletePayload>(
-			"index:complete",
-			(event) => {
-				if (
-					isWorkspaceEventCurrent(event.payload.workspace, currentWorkspaceIdentity())
-				) {
-					useWorkspaceStore.setState((state) => ({
-						fileCount: event.payload.fileCount,
-						isIndexing: false,
-						sidebarMetadataVersion: state.sidebarMetadataVersion + 1,
-					}));
-				}
-			},
+		const unlistenIndexComplete = listen<IndexCompleteEvent>("index:complete", (event) =>
+			useWorkspaceStore.getState().completeIndex(event.payload),
 		);
 
 		const unlistenSidebarMetadata = listen<WriteResult>(
