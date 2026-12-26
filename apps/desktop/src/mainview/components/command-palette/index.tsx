@@ -256,7 +256,7 @@ export function CommandPalette() {
 		: trimmedSearch
 			? commands.filter((c) => matchesSearch(c.label, trimmedSearch))
 			: commands;
-	// Scroll back to the first (highlighted) result whenever the results change.
+	// The first result is highlighted; scroll back to it whenever the results change.
 	const firstValue =
 		visibleCommands[0]?.id ?? visibleFiles[0]?.path ?? visibleRecents[0]?.path ?? "";
 	const listRef = useRef<HTMLDivElement>(null);
@@ -275,6 +275,7 @@ export function CommandPalette() {
 			label="Command Palette"
 			search={search}
 			onSearchChange={setSearch}
+			firstValue={firstValue}
 		>
 			<CommandInput
 				placeholder={placeholder}

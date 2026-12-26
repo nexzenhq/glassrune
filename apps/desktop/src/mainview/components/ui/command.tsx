@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
 import { cn } from "@/lib/utils";
@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 interface CommandMenuProps {
 	search: string;
 	onSearchChange: (search: string) => void;
+	/** The value of the first result. A new one takes the highlight. */
+	firstValue: string;
 	children: ReactNode;
 }
 
@@ -38,7 +40,14 @@ export function CommandDialog({
 	);
 }
 
-function CommandMenu({ search, onSearchChange, children }: CommandMenuProps) {
+function CommandMenu({ search, onSearchChange, firstValue, children }: CommandMenuProps) {
+	// Base UI highlights by position, so results that arrive late would slide a
+	// different item under the highlight. An empty `items` clears it for one
+	// render, and `autoHighlight` then picks the first item again.
+	const [highlightedFor, setHighlightedFor] = useState(firstValue);
+	const isStale = highlightedFor !== firstValue;
+	useLayoutEffect(() => setHighlightedFor(firstValue), [firstValue]);
+
 	// Results that appear under a resting pointer must not take the highlight
 	// from the first one, so hover counts only once the pointer really moves.
 	const [hasPointerMoved, setHasPointerMoved] = useState(false);
@@ -51,6 +60,7 @@ function CommandMenu({ search, onSearchChange, children }: CommandMenuProps) {
 			keepHighlight
 			highlightItemOnHover={hasPointerMoved}
 			loopFocus={false}
+			items={isStale ? [] : undefined}
 			value={search}
 			onValueChange={(value, { reason }) => {
 				// Picking an item runs it; it should not end up in the search box.
@@ -83,12 +93,20 @@ export function CommandInput({
 	controlKeys = false,
 	...props
 }: Autocomplete.Input.Props & { controlKeys?: boolean }) {
-	const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+	const handleKeyDown = (
+		event: Parameters<NonNullable<Autocomplete.Input.Props["onKeyDown"]>>[0],
+	) => {
+		// Enter may be picking an IME candidate, and Space is always text. Base UI
+		// would run the highlighted item for both.
+		if (event.nativeEvent.isComposing || event.key === " ") {
+			event.preventBaseUIHandler();
+			return;
+		}
 		const key = controlKeys && event.ctrlKey ? NAVIGATION_KEYS[event.key] : undefined;
 		if (!key) return;
 		event.preventDefault();
 		event.currentTarget.dispatchEvent(
-			new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+			new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
 		);
 	};
 	return (

@@ -24,17 +24,18 @@ interface SettingControlProps {
 }
 
 function NumberControl({ label, value, onChange }: ControlProps<number>) {
-	// Like StringControl: typing stays local, so a half-typed width never applies.
-	const [draft, setDraft] = useState<number | null>();
+	// Every number applies as it is typed, so closing Settings mid-edit loses
+	// nothing. An emptied field stays empty until the edit ends.
+	const [isEmpty, setIsEmpty] = useState(false);
 	return (
 		<NumberField
 			aria-label={label}
-			value={draft === undefined ? value : draft}
-			onValueChange={setDraft}
-			onValueCommitted={(next) => {
+			value={isEmpty ? null : value}
+			onValueChange={(next) => {
+				setIsEmpty(next === null);
 				if (next !== null && next !== value) onChange(next);
-				setDraft(undefined);
 			}}
+			onValueCommitted={() => setIsEmpty(false)}
 		/>
 	);
 }
