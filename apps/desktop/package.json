@@ -1,6 +1,5 @@
 {
 	"name": "@glassrune/desktop",
-	"version": "0.1.0",
 	"private": true,
 	"description": "A macOS markdown editor on Electrobun, ported from Writer Computer",
 	"license": "GPL-3.0-only",
@@ -44,6 +43,7 @@
 		"react-dom": "^19.1.0",
 		"tailwind-merge": "^3.7.3",
 		"yaml": "^2.8.3",
+		"zod": "^4.6.7",
 		"zustand": "^5.0.12"
 	},
 	"devDependencies": {

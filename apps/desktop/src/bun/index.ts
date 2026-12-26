@@ -10,7 +10,8 @@ import Electrobun, {
 	type ApplicationMenuItemConfig,
 } from "electrobun/main";
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
+import { releaseChannelOf, type ReleaseChannel } from "../shared/release";
 import type { AppRPC, PendingOpenPayload, WebviewMessages } from "../shared/rpc";
 import {
 	installDockMenu,
@@ -21,10 +22,13 @@ import {
 import { startAssetServer } from "./backend/assets";
 import { cliStatus, installCli, uninstallCli } from "./backend/cli-install";
 import { Settings } from "./backend/config";
+import { resolveDataDir } from "./backend/data-dir";
 import { AppError } from "./backend/errors";
 import { listSystemFonts } from "./backend/fonts";
 import { fileUrlToPath, resolvePath } from "./backend/open-target";
 import { AppDataStore } from "./backend/store";
+import { UpdateRecovery } from "./backend/update-recovery";
+import { ChannelSwitch, ChannelUpdate, openAfterExit, Updates } from "./backend/updates";
 import { WindowState } from "./backend/window-state";
 import {
 	routeOpen,
@@ -72,9 +76,21 @@ const TRAFFIC_LIGHTS = { x: 20, y: 21 };
 const CLI_MENU_INSTALL_LABEL = "Install 'glassrune' Command Line Tool…";
 const CLI_MENU_UNINSTALL_LABEL = "Uninstall 'glassrune' Command Line Tool…";
 
+// Finder / Dock opens can arrive before the main window is built (cold
+// launch). The SDK emits them without replay, so the listener is attached
+// before the first await below and buffers until boot finishes.
+const earlyUrls: string[] = [];
+let booted = false;
+Electrobun.events.on("open-url", (event: { data: { url: string } }) => {
+	if (booted) handleOpenUrl(event.data.url);
+	else earlyUrls.push(event.data.url);
+});
+
 // -- App-wide services --
 
-const dataDir = Utils.paths.userData;
+const localInfo = await Updater.getLocalInfo();
+const releaseChannel = releaseChannelOf(localInfo.channel);
+const dataDir = resolveDataDir(Utils.paths.userData, releaseChannel !== null);
 const store = new AppDataStore(dataDir);
 console.log(`App data: ${dataDir}`);
 const assets = startAssetServer();
@@ -87,20 +103,9 @@ const cliSource = (() => {
 	return existsSync(path) ? path : null;
 })();
 
-// Finder / Dock opens can arrive before the main window is built (cold
-// launch). The SDK emits them without replay, so the listener is attached
-// before the first await below and buffers until boot finishes.
-const earlyUrls: string[] = [];
-let booted = false;
-Electrobun.events.on("open-url", (event: { data: { url: string } }) => {
-	if (booted) handleOpenUrl(event.data.url);
-	else earlyUrls.push(event.data.url);
-});
-
 // Check if Vite dev server is running for HMR
 async function getMainViewUrl(): Promise<string> {
-	const channel = await Updater.localInfo.channel();
-	if (channel === "dev") {
+	if (localInfo.channel === "dev") {
 		try {
 			await fetch(DEV_SERVER_URL, { method: "HEAD" });
 			console.log(`HMR enabled: Using Vite dev server at ${DEV_SERVER_URL}`);
@@ -435,6 +440,7 @@ function createAppWindow({
 				ready: () => {
 					loaded = true;
 					show("ready");
+					updates.ready();
 				},
 				title_bar_double_click: () => {
 					if (!isMac) toggleMaximizeWindow();
@@ -547,7 +553,109 @@ function onWindowDrop(windowPtr: number, paths: string[]) {
 	}
 }
 
-// -- App menu (Writer's install_app_menu, minus the updater) --
+// -- Updates --
+
+/** The installed app: Glassrune.app on macOS, the folder with bin and Resources
+ *  on Windows. */
+const installedApp = resolve(PATHS.RESOURCES_FOLDER, isMac ? "../.." : "..");
+// Two installs, say stable next to nightly, each get their own folder.
+const updatesDir = join(dataDir, "updates", Bun.hash(installedApp).toString(36));
+
+async function flushAll() {
+	const saved = await Promise.all(windows.all().map((entry) => entry.flush()));
+	return saved.every(Boolean);
+}
+
+const updates = new Updates({
+	version: localInfo.version,
+	hash: localInfo.hash,
+	channel: releaseChannel,
+	source:
+		localInfo.updateAuthority === "direct"
+			? new ChannelUpdate(Updater, localInfo.version)
+			: null,
+	// Windows can't move a running app out of the way.
+	switchTo: isMac
+		? (channel) =>
+				new ChannelSwitch({
+					channel,
+					identifier: localInfo.identifier,
+					app: installedApp,
+					staging: `${updatesDir}-switch`,
+					relaunch: () => {
+						openAfterExit(installedApp);
+						Utils.quit();
+					},
+				})
+		: null,
+	recovery: new UpdateRecovery(
+		installedApp,
+		updatesDir,
+		resolve(PATHS.RESOURCES_FOLDER, "app/worker/update-watchdog.js"),
+	),
+	flush: flushAll,
+	setQuitting: (value) => {
+		quitting = value;
+	},
+	onChange: (state) => {
+		for (const entry of windows.all()) entry.emit("update:state", state);
+	},
+});
+
+/** Answers with a dialog, because the settings page needs an open folder. */
+async function checkForUpdatesFromMenu() {
+	await updates.check();
+	const { phase, available, error, version } = updates.state;
+	// Already installing; the windows show that themselves.
+	if (phase !== "idle") return;
+	if (available) {
+		const { response } = await showDialog({
+			type: "info",
+			title: "Update available",
+			message: `Glassrune ${available} is available.`,
+			detail: `You have ${version}. Glassrune saves your files and restarts to install it.`,
+			buttons: ["Update and Restart", "Later"],
+			defaultId: 0,
+			cancelId: 1,
+		});
+		if (response !== 0) return;
+		await updates.install();
+		const failure = updates.state.error;
+		if (failure)
+			await showUpdateMessage("error", "The update was not installed.", failure);
+		return;
+	}
+	if (error) await showUpdateMessage("error", "Update check failed.", error);
+	else
+		await showUpdateMessage(
+			"info",
+			"Glassrune is up to date.",
+			`You have version ${version}.`,
+		);
+}
+
+const showUpdateMessage = (type: "info" | "error", message: string, detail: string) =>
+	showDialog({ type, title: "Glassrune", message, detail, buttons: ["OK"] });
+
+async function confirmChannelSwitch(channel: ReleaseChannel) {
+	const name = channel === "nightly" ? "Nightly" : "Stable";
+	const { response } = await showDialog({
+		type: "question",
+		title: "Release channel",
+		message: `Switch to ${name}?`,
+		detail: `${
+			channel === "nightly"
+				? "Nightly gets new features first and can break."
+				: "Stable may be older than the build you are on."
+		} Glassrune installs the ${name} build in place of this one and restarts. Your files and settings stay.`,
+		buttons: ["Cancel", "Switch"],
+		defaultId: 1,
+		cancelId: 0,
+	});
+	return response === 1;
+}
+
+// -- App menu (Writer's install_app_menu) --
 
 function buildAppMenu(): ApplicationMenuItemConfig[] {
 	const cliLabel = cliStatus(cliSource).installed
@@ -560,6 +668,9 @@ function buildAppMenu(): ApplicationMenuItemConfig[] {
 				{ role: "about", label: "About Glassrune" },
 				{ type: "divider" },
 				{ label: "Preferences…", action: "preferences.open", accelerator: "CmdOrCtrl+," },
+				...(updates.state.isEnabled
+					? [{ label: "Check for Updates…", action: "updates.check" }]
+					: []),
 				{ label: cliLabel, action: "cli.toggle" },
 				{ type: "divider" },
 				{ role: "hide" },
@@ -625,6 +736,7 @@ ApplicationMenu.on("application-menu-clicked", (event) => {
 	const { action } = (event as { data: { action: string } }).data;
 	if (action === "preferences.open")
 		focusedWindow()?.emit("menu:open-preferences", undefined);
+	else if (action === "updates.check") void checkForUpdatesFromMenu();
 	else if (action === "cli.toggle") void runCliToggle();
 });
 
@@ -656,6 +768,12 @@ const appBridge: AppBridge = {
 		return status;
 	},
 	listSystemFonts: () => listSystemFonts(nativeFontFamilies),
+	updateState: () => updates.state,
+	checkForUpdates: () => updates.check(),
+	installUpdate: () => updates.install(),
+	switchReleaseChannel: async (channel) => {
+		if (await confirmChannelSwitch(channel)) await updates.switchChannel(channel);
+	},
 	recentWorkspacesChanged: refreshDockMenu,
 	globalSettingsChanged: () => {
 		for (const entry of windows.all()) entry.syncBackdrop();

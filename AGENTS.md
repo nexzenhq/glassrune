@@ -63,7 +63,9 @@ Paths are relative to `apps/desktop`.
 - `src/mainview/components/ui/` holds our own components, built on Base UI (`@base-ui/react`) the way shadcn does it. Use them for buttons, inputs, selects, switches, sliders and dialogs instead of raw elements. Add one when a screen needs it, not before.
 - `src/mainview/stores/` holds the Zustand stores, and `hooks/` holds the APIs that components use to reach them.
 - `src/mainview/lib/native.ts` and `lib/ipc.ts` are the only places the webview talks to the main process.
-- `native/macos/` is Objective-C compiled by `scripts/build-native.ts` before each build.
+- `native/macos/` is Objective-C compiled by `scripts/pre-build.ts` before each build.
+- `src/bun/backend/updates.ts` installs updates and switches channels; `update-recovery.ts` brings the old app back when a new one does not start. Every edit must be on disk before either replaces the app.
+- `src/shared/release.ts` says where releases live. Only the Release workflow makes builds that update.
 - `src/bun/window-effects.ts` draws the blur: vibrancy on macOS, Acrylic on Windows 11 22H2 and newer. Older Windows gets a solid window.
 - `src/bun/backend/wire-paths.ts` turns Windows paths into `/` paths for the webview and back. A new RPC field that holds a path must be listed there.
 

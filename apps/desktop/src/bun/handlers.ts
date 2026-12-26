@@ -10,8 +10,10 @@ import type {
 	BunRequestParams,
 	BunRequestResponse,
 	NativeMenuItem,
+	UpdateState,
 	WebviewMessages,
 } from "../shared/rpc";
+import type { ReleaseChannel } from "../shared/release";
 import { fromJson, mapToObject, toJson } from "./backend/config";
 import { InstallError } from "./backend/cli-install";
 import { AppError, toAppError } from "./backend/errors";
@@ -58,6 +60,11 @@ export interface AppBridge {
 	installCli(): Promise<CliInstallStatus>;
 	uninstallCli(): Promise<CliInstallStatus>;
 	listSystemFonts(): string[];
+	updateState(): UpdateState;
+	checkForUpdates(): Promise<void>;
+	installUpdate(): Promise<void>;
+	/** Asks the user first. */
+	switchReleaseChannel(channel: ReleaseChannel): Promise<void>;
 	/** Recents changed: rebuild the Dock menu. */
 	recentWorkspacesChanged(): void;
 	/** A global setting changed: apply the ones that live on the native window. */
@@ -146,6 +153,11 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
 		cli_status: () => app.cliStatus(),
 		install_cli: () => cliCommand(() => app.installCli()),
 		uninstall_cli: () => cliCommand(() => app.uninstallCli()),
+
+		get_update_state: () => app.updateState(),
+		check_for_updates: () => app.checkForUpdates(),
+		install_update: () => app.installUpdate(),
+		switch_release_channel: ({ channel }) => app.switchReleaseChannel(channel),
 
 		save_clipboard_image: ({ markdownFilePath, imageData, format }) =>
 			saveClipboardImage(markdownFilePath, imageData, format),

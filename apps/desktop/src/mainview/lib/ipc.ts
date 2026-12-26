@@ -14,7 +14,9 @@ import type {
 	SessionData,
 	SessionTabData,
 	StartupState,
+	UpdateState,
 } from "../../shared/rpc";
+import type { ReleaseChannel } from "../../shared/release";
 import type {
 	DirEntry,
 	FileContent,
@@ -34,6 +36,7 @@ export type {
 	SessionData,
 	SessionTabData,
 	StartupState,
+	UpdateState,
 } from "../../shared/rpc";
 
 // Filesystem commands
@@ -264,6 +267,23 @@ export function closeWindow(): Promise<void> {
 /** Quit the whole app, skipping hide-on-close. */
 export function quitApp(): Promise<void> {
 	return quitAppNative();
+}
+
+// Update commands. Progress arrives as "update:state" events.
+export function getUpdateState(): Promise<UpdateState> {
+	return invoke("get_update_state");
+}
+
+export function checkForUpdates(): Promise<void> {
+	return invoke("check_for_updates");
+}
+
+export function installUpdate(): Promise<void> {
+	return invoke("install_update");
+}
+
+export function switchReleaseChannel(channel: ReleaseChannel): Promise<void> {
+	return invoke("switch_release_channel", { channel });
 }
 
 // Image commands

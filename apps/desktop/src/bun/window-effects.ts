@@ -1,6 +1,6 @@
 // Native window effects Electrobun 2.0.7 doesn't expose (background blur,
 // content min size, shadow on transparent windows). The macOS ones are backed
-// by native/macos/window_effects.m, compiled by scripts/build-native.ts and
+// by native/macos/window_effects.m, compiled by scripts/pre-build.ts and
 // copied into the bundle at app/native/libglassrune.dylib. The Windows ones
 // call system DLLs directly.
 
