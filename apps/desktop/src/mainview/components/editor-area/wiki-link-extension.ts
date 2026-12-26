@@ -415,8 +415,8 @@ const wikiLinkTheme = EditorView.baseTheme({
 		color: "var(--text-muted, #888)",
 	},
 	// Inner-list styling for the autocomplete tooltip. The card chrome
-	// (background, blur, border, radius) is inherited from `.surface-card,
-	// [cmdk-dialog], .cm-tooltip.cm-tooltip-autocomplete` in App.css so the
+	// (background, blur, border, radius) is inherited from `.surface-card` and
+	// `.cm-tooltip.cm-tooltip-autocomplete` in App.css so the
 	// wiki-link popover matches cmd+f, cmd+p, and the section-rail outline.
 	".cm-tooltip-autocomplete": {
 		overflow: "hidden",

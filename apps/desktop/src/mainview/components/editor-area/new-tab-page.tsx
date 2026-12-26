@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useOpenCommandPalette } from "@/hooks/use-command-palette";
 import { shortcutHint } from "@/lib/platform";
 
@@ -15,23 +16,25 @@ export function NewTabPage() {
 	return (
 		<div className="flex h-full items-center justify-center px-6 py-10">
 			<div className="flex flex-col items-center gap-3">
-				<button
-					type="button"
+				<Button
 					onClick={() => openCommandPalette("create-file")}
-					className="flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+					variant="text"
+					size="inline"
+					className="text-[var(--text-secondary)]"
 				>
 					Create new note
 					<Shortcut>{shortcutHint("N")}</Shortcut>
-				</button>
+				</Button>
 
-				<button
-					type="button"
+				<Button
 					onClick={() => openCommandPalette("search")}
-					className="flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+					variant="text"
+					size="inline"
+					className="text-[var(--text-secondary)]"
 				>
 					Search
 					<Shortcut>{shortcutHint("P")}</Shortcut>
-				</button>
+				</Button>
 			</div>
 		</div>
 	);

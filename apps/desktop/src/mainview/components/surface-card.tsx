@@ -8,10 +8,8 @@ interface SurfaceCardProps extends HTMLAttributes<HTMLDivElement> {
 // editor search overlay, section-rail outline). Carries the translucent
 // background, blur, subtle border, rounded corners, soft shadow, and a
 // `::before` layer that paints bg-base at 55% so the card reads opaque enough
-// to be a card rather than fully transparent chrome. The shared visual rules live in
-// App.css under `.surface-card, [cmdk-dialog]` so cmdk's library-rendered
-// dialog picks them up via its attribute selector without needing a
-// component wrapper.
+// to be a card rather than fully transparent chrome. The rules live in App.css
+// under `.surface-card`, which the popups in components/ui also use.
 //
 // Consumers must position the card themselves (`absolute`/`fixed`/`relative`)
 // so the `::before` layer can anchor to it.

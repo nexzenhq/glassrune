@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
 	CommandDialog,
 	CommandEmpty,
@@ -6,7 +6,7 @@ import {
 	CommandInput,
 	CommandItem,
 	CommandList,
-} from "cmdk";
+} from "@/components/ui/command";
 import type { SearchResult } from "@/types/fs";
 import {
 	useCloseCommandPalette,
@@ -256,22 +256,13 @@ export function CommandPalette() {
 		: trimmedSearch
 			? commands.filter((c) => matchesSearch(c.label, trimmedSearch))
 			: commands;
+	// The first result is highlighted; scroll back to it whenever the results change.
 	const firstValue =
 		visibleCommands[0]?.id ?? visibleFiles[0]?.path ?? visibleRecents[0]?.path ?? "";
-
 	const listRef = useRef<HTMLDivElement>(null);
-	const [selectedValue, setSelectedValue] = useState(firstValue);
-
-	// Snap selection + scroll to the first item whenever the search/intent
-	// changes, or when async file results arrive and the first item shifts.
-	// firstValue is a primitive, so this is stable across renders.
-	// selectedValue is also set by cmdk onValueChange (keyboard nav) and this effect also scrolls the list — not pure derived state.
-	/* eslint-disable react-doctor/no-derived-state */
 	useEffect(() => {
-		setSelectedValue(firstValue);
 		listRef.current?.scrollTo({ top: 0 });
 	}, [search, intent, firstValue]);
-	/* eslint-enable react-doctor/no-derived-state */
 
 	const placeholder = isCreateIntent ? "Create a new note..." : "Search...";
 
@@ -282,14 +273,16 @@ export function CommandPalette() {
 				if (!open) close();
 			}}
 			label="Command Palette"
-			shouldFilter={false}
-			// Ctrl+N/P list navigation is a macOS habit; elsewhere those are the
-			// app's own toggle chords.
-			vimBindings={detectPlatform() === "macos"}
-			value={selectedValue}
-			onValueChange={setSelectedValue}
+			search={search}
+			onSearchChange={setSearch}
+			firstValue={firstValue}
 		>
-			<CommandInput placeholder={placeholder} value={search} onValueChange={setSearch} />
+			<CommandInput
+				placeholder={placeholder}
+				// Ctrl+N/P list navigation is a macOS habit; elsewhere those are the
+				// app's own toggle chords.
+				controlKeys={detectPlatform() === "macos"}
+			/>
 			<CommandList ref={listRef}>
 				{isCreateIntent ? (
 					<>
@@ -298,7 +291,7 @@ export function CommandPalette() {
 						)}
 						{createPath && (
 							<CommandGroup heading="Create note">
-								<CommandItem value={createPath} onSelect={handleCreate}>
+								<CommandItem value={createPath} onClick={handleCreate}>
 									Create: {getFileName(createPath)}
 								</CommandItem>
 							</CommandGroup>
@@ -329,7 +322,7 @@ export function CommandPalette() {
 								}
 							>
 								{visibleCommands.map((c) => (
-									<CommandItem key={c.id} value={c.id} onSelect={c.run}>
+									<CommandItem key={c.id} value={c.id} onClick={c.run}>
 										<div className="flex flex-col">
 											<span>{c.label}</span>
 											<span className="text-[13px] text-text-muted">{c.description}</span>
@@ -341,7 +334,7 @@ export function CommandPalette() {
 									<CommandItem
 										key={r.path}
 										value={r.path}
-										onSelect={() => handleSelect(r.path)}
+										onClick={() => handleSelect(r.path)}
 									>
 										<div className="flex min-w-0 flex-col">
 											<span className="truncate">{getFileName(r.path)}</span>
@@ -359,7 +352,7 @@ export function CommandPalette() {
 									<CommandItem
 										key={entry.path}
 										value={entry.path}
-										onSelect={() => handleSelect(entry.path)}
+										onClick={() => handleSelect(entry.path)}
 									>
 										<div className="flex min-w-0 flex-col">
 											<span className="truncate">

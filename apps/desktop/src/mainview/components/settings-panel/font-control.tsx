@@ -48,7 +48,7 @@ export function FontControl({ def, value, onChange }: FontControlProps) {
 				value={currentFamily}
 				options={options}
 				disabled={fonts === null}
-				ariaLabel={def.label}
+				label={def.label}
 				onChange={selectFamily}
 				className="w-64"
 			/>
