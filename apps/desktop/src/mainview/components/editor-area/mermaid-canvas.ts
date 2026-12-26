@@ -122,6 +122,13 @@ export function mountMermaidCanvas(
 		if (sourceChangeTimer) clearTimeout(sourceChangeTimer);
 		sourceChangeTimer = setTimeout(flushSourceChange, SOURCE_CHANGE_DEBOUNCE_MS);
 	};
+	// Leaving the editor, which the app also forces before it quits, applies the
+	// last edits right away.
+	editorPanel.addEventListener("focusout", () => {
+		if (!sourceChangeTimer) return;
+		clearTimeout(sourceChangeTimer);
+		flushSourceChange();
+	});
 
 	const setEditing = (next: boolean): void => {
 		if (editing === next) return;

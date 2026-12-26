@@ -239,7 +239,8 @@ export type AppRPC = {
 	}>;
 	webview: RPCSchema<{
 		requests: {
-			/** Write pending edits before the window goes away; false if one failed. */
+			/** Stop input and write pending edits before the window goes away; false if
+			 *  one failed. Input stays off until `input:resume`. */
 			flush_saves: Req<NoParams, boolean>;
 		};
 		messages: {
@@ -250,6 +251,8 @@ export type AppRPC = {
 			"settings:changed": WorkspaceIdentity;
 			"open:from-drop": PendingOpenPayload;
 			"menu:open-preferences": undefined;
+			/** The window stays after all: take input again. */
+			"input:resume": undefined;
 			context_menu_clicked: { action: string };
 		};
 	}>;

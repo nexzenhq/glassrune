@@ -490,6 +490,7 @@ function createAppWindow({
 			canClose = saved || (await confirmDiscard("Close"));
 			closing = false;
 			if (canClose) win?.requestClose();
+			else emit("input:resume", undefined);
 		});
 	});
 	win.on("close", () => {
@@ -642,6 +643,7 @@ async function flushForQuit() {
 	const unsaved = entries.find((_, i) => !saved[i]);
 	if (unsaved && !(await confirmDiscard("Quit"))) {
 		flushingForQuit = false;
+		for (const entry of windows.all()) entry.emit("input:resume", undefined);
 		revealWindow(unsaved);
 		return;
 	}
