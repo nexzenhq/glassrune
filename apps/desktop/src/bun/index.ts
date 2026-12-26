@@ -164,9 +164,17 @@ ContextMenu.on("context-menu-clicked", (event) => {
 	contextMenuOwner?.(action);
 });
 
+/** A native dialog. macOS never shows `detail`, so it goes into the message. */
+const showDialog = ({
+	message,
+	detail,
+	...options
+}: Parameters<typeof Utils.showMessageBox>[0] & { message: string; detail: string }) =>
+	Utils.showMessageBox({ ...options, message: `${message}\n\n${detail}` });
+
 /** Some edits did not reach the disk. True when the user gives them up. */
 async function confirmDiscard(action: "Close" | "Quit") {
-	const { response } = await Utils.showMessageBox({
+	const { response } = await showDialog({
 		type: "warning",
 		title: "Unsaved edits",
 		message: "Some edits could not be saved.",
@@ -462,6 +470,9 @@ function createAppWindow({
 	const flush = async () => {
 		// Nothing can be typed before the page has loaded, or answer us.
 		if (!loaded) return true;
+		// macOS puts the page of a window that has been covered or hidden for a few
+		// minutes to sleep. A message alone does not wake it, but running a script does.
+		win?.webview.executeJavascript("void 0");
 		return Promise.race([
 			rpc.request.flush_saves().catch(() => false),
 			Bun.sleep(FLUSH_TIMEOUT_MS).then(() => false),
