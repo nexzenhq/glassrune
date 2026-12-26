@@ -36,6 +36,6 @@ export default defineConfig({
 	test: {
 		root: __dirname,
 		environment: "node",
-		include: ["tests/**/*.test.ts"],
+		include: ["tests/**/*.test.{ts,tsx}"],
 	},
 });
