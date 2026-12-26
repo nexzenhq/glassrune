@@ -369,8 +369,10 @@ describe("indexer", () => {
 describe("global git excludes", () => {
 	test("core.excludesFile from ~/.gitconfig is honoured (tilde-expanded)", async () => {
 		const home = tmp();
-		const previous = process.env.HOME;
+		// os.homedir() reads HOME on Unix and USERPROFILE on Windows.
+		const previous = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
 		process.env.HOME = home;
+		process.env.USERPROFILE = home;
 		try {
 			writeFileSync(
 				join(home, ".gitconfig"),
@@ -385,7 +387,10 @@ describe("global git excludes", () => {
 				(await indexWorkspace(dir, { cancelled: false })).map((f) => f.name),
 			).toEqual(["public.md"]);
 		} finally {
-			process.env.HOME = previous;
+			for (const [key, value] of Object.entries(previous)) {
+				if (value === undefined) delete process.env[key];
+				else process.env[key] = value;
+			}
 		}
 	});
 });

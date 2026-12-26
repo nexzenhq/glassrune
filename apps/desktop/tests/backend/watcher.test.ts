@@ -113,18 +113,23 @@ describe("index maintenance", () => {
 
 	test("remove drops only matching descendants", () => {
 		const s = new WindowState(new Settings(tmp()));
-		s.workspaceRoot = "/ws";
+		// Native separators, like the paths fs.watch reports on each platform.
+		const ws = join("/ws");
+		s.workspaceRoot = ws;
 		s.installIndex(
-			["/ws/a/x.md", "/ws/a/y/z.md", "/ws/ab/keep.md", "/ws/b.md"].map((path) => ({
-				path,
-				relativePath: path.slice(4),
-				name: path.split("/").pop()!,
+			[["a", "x.md"], ["a", "y", "z.md"], ["ab", "keep.md"], ["b.md"]].map((parts) => ({
+				path: join(ws, ...parts),
+				relativePath: join(...parts),
+				name: parts.at(-1)!,
 				modifiedAt: 1,
 			})),
 		);
-		removeFromIndex(s, "/ws/a");
-		expect(s.fileIndex.map((f) => f.path)).toEqual(["/ws/ab/keep.md", "/ws/b.md"]);
-		expect(s.dirsWithMarkdown.has("/ws/a")).toBe(false);
+		removeFromIndex(s, join(ws, "a"));
+		expect(s.fileIndex.map((f) => f.path)).toEqual([
+			join(ws, "ab", "keep.md"),
+			join(ws, "b.md"),
+		]);
+		expect(s.dirsWithMarkdown.has(join(ws, "a"))).toBe(false);
 	});
 });
 
