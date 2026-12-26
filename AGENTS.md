@@ -1,0 +1,80 @@
+# Glassrune
+
+Glassrune is a local-first markdown editor built with Electrobun, Bun, React, Tailwind CSS v4 and CodeMirror 6. It is a GPL-3.0 port of Writer Computer from Tauri/Rust, so some names and comments refer to "Writer". Keep the credit in `NOTICE` intact.
+
+## Monorepo
+
+This repo is a Bun workspace. `apps/desktop` is the Electrobun app, and everything below is about it. There is no shared package until something is actually shared.
+
+Run `bun install` at the root. Root scripts call into the apps (`bun run dev`, `bun run build`, `bun run verify`), or use `bun run --cwd apps/<app> <script>`.
+
+## What makes Glassrune special?
+
+### 1. Your files stay plain files
+
+Glassrune edits markdown on disk and never owns the data. Saving, watching, renaming and moving must not lose or rewrite text the user did not touch. Treat anything that could drop an edit as the most serious kind of bug.
+
+### 2. One typed boundary
+
+`src/shared/rpc.ts` is the contract between the Bun main process and the webview. Keep both sides typed against it instead of passing loose payloads around.
+
+### 3. The window is glass
+
+The window is transparent with a native blur behind it. Colors in `App.css` are mixed with transparency so the blur shows through. An opaque background on a full-size element breaks the look.
+
+## A note from Ard
+
+I like ambitious ideas, simple systems, and software that feels obvious. Do not preserve complexity just because it already exists. Do not introduce machinery because it looks architecturally impressive. Understand the real constraint, then fight for the smallest model that makes the correct behavior unsurprising.
+
+Channel both "measure twice, cut once" and "yagni". Fight scope creep. Try to honor the dev's intent in both a minimal and realistic fashion. If you do not know the answer or do not understand something, say so, instead of guessing.
+
+The rest of this document is meant to help you navigate the codebase and make changes effectively. Think of these instructions less as "hard rules", more as "good defaults". The developer's preferences should be able to override anything here.
+
+## Easy ways to break things here
+
+1. **Drifting RPC contracts.** When you change a command or payload, update `src/shared/rpc.ts`, `src/bun/handlers.ts` and `src/mainview/lib/ipc.ts` together.
+2. **Drifting settings.** `shared/settings.schema.json` is the source of truth for every setting. The settings page, defaults and CSS variables all come from it.
+3. **Losing edits.** The save queue, file watcher and external reload logic guard against races. Read their tests before changing them.
+4. **Missing reverse states.** Check every entry point (command palette, sidebar, context menus, shortcuts, compact window) and both light and dark themes. A one-way door is a bug.
+5. **Re-registering drag and editor listeners.** They read live values through refs on purpose, so window listeners register once.
+
+## Verifying
+
+- Before handing back or pushing, run `bun run verify` at the root. It runs `check`, `lint`, `format:check` and `test`.
+- Fix formatting and lint with `bun run format` and `bun run lint:fix` in `apps/desktop`.
+- Run `bun run build` when you change the Electrobun config, entrypoints, dependencies or native code.
+- If types for `electrobun/*` are missing, run `hutch electrobun prepare` in `apps/desktop`.
+- Add tests to `apps/desktop/tests/` for real user-facing behavior or non-trivial regressions only. Skip smoke tests.
+
+## Pull requests
+
+- Never make a PR unless the developer explicitly asks you to do so.
+- Conventional commit titles in plain language: `fix(editor): keep the cursor in place after an external reload`.
+- Body: the problem in a sentence or two, then how you fixed it. In Verification, list your proof.
+- UI changes need before/after images; motion or timing needs a short video. Upload PR evidence to GitHub, never commit it.
+- Do not commit implementation plans, research notes or agent scratch files.
+
+## Where code lives
+
+Paths are relative to `apps/desktop`.
+
+- `src/bun/` is the main process. `src/bun/backend/` has the file system, watcher, index, settings and session services.
+- `src/mainview/` is the webview. `components/editor-area/` wires up CodeMirror, and `lib/prosemark-core/` holds the markdown extensions.
+- `src/mainview/stores/` holds the Zustand stores, and `hooks/` holds the APIs that components use to reach them.
+- `src/mainview/lib/native.ts` and `lib/ipc.ts` are the only places the webview talks to the main process.
+- `native/macos/` is Objective-C compiled by `scripts/build-native.ts` before each build.
+
+## Taste
+
+- Use `bun` as the package manager, `bun check` for typechecking, `oxlint` for linting and `oxfmt` for formatting.
+- Inferred types over redundant annotations. `any` is the enemy (`typescript/no-explicit-any` enforces this).
+- Use early returns to keep control flow flat, and descriptive names.
+- Style with Tailwind classes and the CSS variables in `App.css`, so every theme works.
+- Avoid `useEffect` unless you sync with an external system. Derive state in render and act in handlers.
+- Build accessibility in by default (`aria-label`, keyboard handlers, focusable controls).
+- Skip comments that restate the code. Write a short comment only for a constraint, quirk or non-obvious invariant.
+- If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.
+
+## Using reference GitHub repo links
+
+When the user gives a GitHub repo as a reference, you may clone it inside `./.ref/` without Git metadata. Do not run code inside `./.ref/` unless asked.
