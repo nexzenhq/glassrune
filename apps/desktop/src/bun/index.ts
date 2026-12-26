@@ -463,6 +463,10 @@ function createAppWindow({
 	const id = win.id;
 	win.on("focus", () => {
 		focusedId = id;
+		// Windows gives keyboard focus to the host window, not the webview in it,
+		// so keys typed after Alt+Tab or a taskbar click went nowhere. activate()
+		// hands focus to the webview.
+		if (isWindows) win?.activate();
 	});
 	win.on("blur", () => {
 		if (focusedId === id) focusedId = null;
