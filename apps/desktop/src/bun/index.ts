@@ -416,7 +416,8 @@ function createAppWindow({
 	});
 
 	win = new BrowserWindow({
-		title: "",
+		// The taskbar and Alt+Tab show this off macOS; an empty title reads "New Window".
+		title: isMac ? "" : "Glassrune",
 		url: viewUrl,
 		rpc,
 		// Inset traffic lights on macOS. Elsewhere this drops the system title bar,
