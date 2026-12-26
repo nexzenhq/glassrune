@@ -63,7 +63,7 @@ export function useFileTreeContextMenus({
         );
       });
     },
-    [expandedDirs, refreshDirectory, setRenamingPath, toggleDirectory, workspaceRoot],
+    [expandedDirs, refreshDirectory, setRenamingPath, toggleDirectory],
   );
 
   const handleFileContextMenu = useCallback(

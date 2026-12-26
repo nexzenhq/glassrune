@@ -146,6 +146,8 @@ export function EditorSearchOverlay() {
   }
 
   return (
+    // Non-modal find bar; a native <dialog> brings its own positioning and focus rules.
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
     <SurfaceCard
       role="dialog"
       aria-label="Find in document"

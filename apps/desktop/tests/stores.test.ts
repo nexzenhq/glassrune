@@ -9,6 +9,7 @@ vi.mock("@/lib/theme", () => ({
 }));
 
 import { invoke } from "@/lib/native";
+import type { PendingOpenPayload } from "../src/shared/rpc";
 import { useEditorStore } from "../src/mainview/stores/editor-store";
 import { useSettingsStore } from "../src/mainview/stores/settings-store";
 import { useUIStore } from "../src/mainview/stores/ui-store";
@@ -940,7 +941,7 @@ describe("workspace-store restoreFromBundle", () => {
     mockedInvoke.mockResolvedValue({ path: "/ws/a.md", content: "a", modified_at: 1 });
 
     await useWorkspaceStore.getState().restoreFromBundle({
-      workspace: { root: "/ws", name: "ws", file_count: 1 },
+      workspace: { root: "/ws", name: "ws", file_count: 1, epoch: 1 },
       entries: [],
       recent_workspaces: ["/ws"],
       session: null,
@@ -1071,7 +1072,7 @@ describe("createPendingOpenDrainer", () => {
       { workspace: "/a", file: null },
       { workspace: "/b", file: "/b/note.md" },
     ];
-    const handled: Array<{ workspace: string; file: string | null }> = [];
+    const handled: PendingOpenPayload[] = [];
     const drainPendingOpens = createPendingOpenDrainer(
       async () => queue.shift() ?? null,
       async (payload) => {
@@ -1091,7 +1092,7 @@ describe("createPendingOpenDrainer", () => {
     type TestPayload = { workspace: string; file: null };
 
     const queue = [{ workspace: "/a", file: null }];
-    const handled: string[] = [];
+    const handled: PendingOpenPayload["workspace"][] = [];
     let nextPollStarted: (() => void) | null = null;
     let blockOnEmpty = true;
     const nextPollResponse = createDeferred<TestPayload | null>();
@@ -1140,7 +1141,7 @@ describe("createPendingOpenDrainer", () => {
       { workspace: "/broken", file: null },
       { workspace: "/ok", file: null },
     ];
-    const handled: string[] = [];
+    const handled: PendingOpenPayload["workspace"][] = [];
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     const drainPendingOpens = createPendingOpenDrainer(
       async () => queue.shift() ?? null,

@@ -39,6 +39,8 @@ function dispatch(name: string, payload: unknown) {
   }
   const set = listeners.get(name);
   if (!set) return;
+  // Copied because a listener may unsubscribe itself or add others while we iterate.
+  // oxlint-disable-next-line unicorn/no-useless-spread
   for (const listener of [...set]) listener({ event: name, id: 0, payload });
 }
 

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 // Mock the tauri API before importing stores
 vi.mock("@/lib/native", () => ({ invoke: vi.fn() }));
 
-import { useEditorStore } from "../src/mainview/stores/editor-store";
+import { type OpenFile, useEditorStore } from "../src/mainview/stores/editor-store";
 import * as editorApi from "../src/mainview/hooks/editor-api";
 
 function makeFileTab(id: string, currentPath: string) {
@@ -26,7 +26,7 @@ describe("editorApi", () => {
   });
 
   test("getOpenFiles returns current open files map", () => {
-    const files = new Map([
+    const files = new Map<string, OpenFile>([
       [
         "/test.md",
         {
@@ -58,7 +58,7 @@ describe("editorApi", () => {
   });
 
   test("closeFile delegates to store", () => {
-    const files = new Map([
+    const files = new Map<string, OpenFile>([
       [
         "/a.md",
         {
@@ -95,7 +95,7 @@ describe("editorApi", () => {
   });
 
   test("markSaved delegates to store", () => {
-    const files = new Map([
+    const files = new Map<string, OpenFile>([
       [
         "/a.md",
         {

@@ -208,6 +208,8 @@ export function fuzzySearch(query: string, index: IndexedFile[], limit: number):
 
     // Rust scores in UTF-8 byte offsets and reports char indices.
     const byteStart = byteLength(haystack.slice(0, best.start));
+    // Spreading a string counts code points, not UTF-16 units.
+    // oxlint-disable-next-line unicorn/no-useless-spread
     const charStart = [...haystack.slice(0, best.start)].length;
     const charLen = [...best.needle].length;
     const slash = file.relativePath.lastIndexOf("/");

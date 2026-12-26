@@ -16,8 +16,7 @@ export function QuitHoldOverlay() {
       : `Press ${SHORTCUT} again to quit`;
 
   return (
-    <div
-      role="status"
+    <output
       aria-live="assertive"
       className="pointer-events-none fixed inset-x-0 top-[22%] z-[1000] flex justify-center px-4"
     >
@@ -32,6 +31,6 @@ export function QuitHoldOverlay() {
         )}
         <span className="relative">{message}</span>
       </div>
-    </div>
+    </output>
   );
 }

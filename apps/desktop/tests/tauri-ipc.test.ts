@@ -149,7 +149,8 @@ describe("workspace IPC wrappers", () => {
 
   test("pickWorkspace opens a directory dialog", async () => {
     const { open } = await import("@/lib/native");
-    vi.mocked(open).mockResolvedValue("/selected/folder");
+    // `open` is overloaded and vi.mocked only sees the last signature.
+    vi.mocked(open as (options: object) => Promise<string | null>).mockResolvedValue("/selected/folder");
     const result = await ipc.pickWorkspace();
     expect(open).toHaveBeenCalledWith({
       directory: true,
