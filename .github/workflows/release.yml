@@ -19,20 +19,8 @@
 name: Release
 
 on:
-  schedule:
-    # Avoid minute zero, when GitHub's scheduled jobs are busiest.
-    - cron: "17 * * * *"
-  workflow_dispatch:
-    inputs:
-      channel:
-        type: choice
-        options: [nightly, stable]
-        required: true
-      bump:
-        description: Version bump for stable releases
-        type: choice
-        options: [patch, minor, major]
-        default: patch
+  push:
+    branches: [test/release-workflow]
 
 permissions: {}
 
@@ -95,7 +83,7 @@ jobs:
               echo "::error::No nightly has shipped yet, so there is nothing to promote."
               exit 1
             fi
-            case "$(api "compare/main...$shipped" .status)" in
+            case "$(api "compare/test/release-workflow...$shipped" .status)" in
               identical | behind) ref=$shipped ;;
               *)
                 echo "::error::Nightly commit $shipped is no longer on main (was main rewritten?). Ship a new nightly first."
@@ -103,7 +91,7 @@ jobs:
                 ;;
             esac
           else
-            ref=$(api git/ref/heads/main .object.sha)
+            ref=$(api git/ref/heads/test/release-workflow .object.sha)
             if [ -z "$ref" ]; then
               echo "::error::Could not resolve main."
               exit 1
