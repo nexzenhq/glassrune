@@ -1,14 +1,15 @@
 // Turns an SVG into the app icons for every platform. Works on macOS, Windows
 // and Linux (rendering is @resvg/resvg-js, no system tools needed).
 //
-//   bun run icon                       # re-render assets/icon/icon.svg
+//   bun run icon                       # re-render every assets/icon/*.svg
 //   bun run icon path/to/new-icon.svg  # use your SVG; it is copied to assets/icon/icon.svg
 //
-// Outputs (wired up in electrobun.config.ts):
-//   assets/icon/icon.iconset/  macOS: build.mac.icons, compiled to .icns by the build.
-//                              Windows uses its icon_256x256.png (build.win.icon,
-//                              converted to .ico by Hutch, which caps at 256x256)
-//   assets/icon/icon.png       Linux (build.linux.icon), 1024x1024
+// Sources: icon.svg for stable builds, nightly.svg for nightly ones.
+// Outputs (wired up in electrobun.config.ts), per source:
+//   assets/icon/<name>.iconset/  macOS: build.mac.icons, compiled to .icns by the build.
+//                                Windows uses its icon_256x256.png (build.win.icon,
+//                                converted to .ico by Hutch, which caps at 256x256)
+//   assets/icon/<name>.png       Linux (build.linux.icon), 1024x1024
 //
 // The SVG should be square (1024x1024 is ideal). For macOS, follow Apple's
 // grid: the tile sits ~100px inside the canvas with transparent corners, so it
@@ -28,8 +29,6 @@ import { extname, join, resolve } from "node:path";
 const root = resolve(import.meta.dir, "..");
 const iconDir = join(root, "assets/icon");
 const canonical = join(iconDir, "icon.svg");
-const iconset = join(iconDir, "icon.iconset");
-const png = join(iconDir, "icon.png");
 
 function fail(message: string): never {
 	console.error(`build-icon: ${message}`);
@@ -50,9 +49,7 @@ if (input) {
 if (!existsSync(canonical))
 	fail(`no SVG at ${canonical}; pass one: bun run icon path/to/icon.svg`);
 
-const svg = readFileSync(canonical);
-
-function render(px: number): Buffer {
+function render(svg: Buffer, px: number): Buffer {
 	const resvg = new Resvg(svg, {
 		fitTo: { mode: "width", value: px },
 		font: { loadSystemFonts: false },
@@ -64,22 +61,28 @@ function render(px: number): Buffer {
 	return resvg.render().asPng();
 }
 
-rmSync(iconset, { recursive: true, force: true });
-mkdirSync(iconset, { recursive: true });
-for (const base of [16, 32, 128, 256, 512]) {
-	writeFileSync(join(iconset, `icon_${base}x${base}.png`), render(base));
-	writeFileSync(join(iconset, `icon_${base}x${base}@2x.png`), render(base * 2));
-}
-writeFileSync(png, render(1024));
+for (const name of ["icon", "nightly"]) {
+	const svg = readFileSync(join(iconDir, `${name}.svg`));
+	const iconset = join(iconDir, `${name}.iconset`);
+	const png = join(iconDir, `${name}.png`);
 
-// On macOS, run the same conversion the build does so a bad iconset fails
-// here, not mid-build.
-if (process.platform === "darwin") {
-	const out = join(tmpdir(), "glassrune-icon-check.icns");
-	const check = Bun.spawnSync(["iconutil", "-c", "icns", iconset, "-o", out]);
-	rmSync(out, { force: true });
-	if (check.exitCode !== 0)
-		fail(`iconutil rejected ${iconset}: ${check.stderr.toString().trim()}`);
-}
+	rmSync(iconset, { recursive: true, force: true });
+	mkdirSync(iconset, { recursive: true });
+	for (const base of [16, 32, 128, 256, 512]) {
+		writeFileSync(join(iconset, `icon_${base}x${base}.png`), render(svg, base));
+		writeFileSync(join(iconset, `icon_${base}x${base}@2x.png`), render(svg, base * 2));
+	}
+	writeFileSync(png, render(svg, 1024));
 
-console.log(`build-icon: wrote ${iconset} and ${png}`);
+	// On macOS, run the same conversion the build does so a bad iconset fails
+	// here, not mid-build.
+	if (process.platform === "darwin") {
+		const out = join(tmpdir(), "glassrune-icon-check.icns");
+		const check = Bun.spawnSync(["iconutil", "-c", "icns", iconset, "-o", out]);
+		rmSync(out, { force: true });
+		if (check.exitCode !== 0)
+			fail(`iconutil rejected ${iconset}: ${check.stderr.toString().trim()}`);
+	}
+
+	console.log(`build-icon: wrote ${iconset} and ${png}`);
+}
