@@ -13,6 +13,7 @@ const THROTTLE_MS = 1000;
  */
 export interface SaveStoreAccess {
 	getOpenFile: (path: string) => OpenFile | undefined;
+	getDirtyPaths: () => string[];
 	markSaved: (path: string, diskContent: string, hasNewerChanges: boolean) => void;
 	setSaveError: (path: string, error: string) => void;
 }
@@ -86,12 +87,15 @@ export function cancelSave(path: string) {
 	cleanupSaveController(path, controller);
 }
 
-/** Write every pending edit now instead of waiting for the throttle. Called
+/** Write every unsaved edit now, including ones whose last save failed. Called
  *  before a window closes. Resolves to false when an edit could not be saved. */
 export async function flushSaves(): Promise<boolean> {
-	const paths = [...saveControllers.keys()];
+	const { getDirtyPaths } = requireStore();
+	const paths = getDirtyPaths();
+	// A failed save leaves no controller behind, so make sure each file has one.
+	paths.forEach(getSaveController);
 	await Promise.all(paths.map(flushSave));
-	return paths.every((path) => !storeAccess?.getOpenFile(path)?.isDirty);
+	return getDirtyPaths().length === 0;
 }
 
 async function flushSave(path: string) {

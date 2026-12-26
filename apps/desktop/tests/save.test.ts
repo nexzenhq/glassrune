@@ -130,4 +130,27 @@ describe("autosave", () => {
 		await expect(flushSaves()).resolves.toBe(true);
 		expect(written).toEqual(["one", "one two"]);
 	});
+
+	test("flushSaves retries a failed save and reports one that still fails", async () => {
+		const { flushSaves } = await import("../src/mainview/lib/save");
+		let diskIsFull = true;
+		mockedInvoke.mockImplementation((command) => {
+			if (command === "read_file")
+				return Promise.resolve({ path: "/test.md", content: "", modified_at: 1 });
+			if (command === "write_file")
+				return diskIsFull
+					? Promise.reject(new Error("disk full"))
+					: Promise.resolve({ path: "/test.md", modified_at: 2 });
+			return Promise.resolve(null);
+		});
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		await useEditorStore.getState().openFile("/test.md");
+		useEditorStore.getState().updateContent("/test.md", "one");
+		await vi.advanceTimersByTimeAsync(10);
+
+		await expect(flushSaves()).resolves.toBe(false);
+		diskIsFull = false;
+		await expect(flushSaves()).resolves.toBe(true);
+		expect(useEditorStore.getState().openFiles.get("/test.md")?.isDirty).toBe(false);
+	});
 });

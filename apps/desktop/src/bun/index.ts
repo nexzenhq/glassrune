@@ -154,6 +154,20 @@ ContextMenu.on("context-menu-clicked", (event) => {
 
 /** Show a window and bring it forward (`activate` alone does nothing for a
  *  window hidden by the last Cmd+W). */
+/** Some edits did not reach the disk. True when the user gives them up. */
+async function confirmDiscard(action: "Close" | "Quit") {
+	const { response } = await Utils.showMessageBox({
+		type: "warning",
+		title: "Unsaved edits",
+		message: "Some edits could not be saved.",
+		detail: `Glassrune could not write every change to disk. If you ${action.toLowerCase()} now, those edits are lost.`,
+		buttons: ["Cancel", `${action} Anyway`],
+		defaultId: 0,
+		cancelId: 0,
+	});
+	return response === 1;
+}
+
 function revealWindow(entry: AppWindow) {
 	entry.win.show();
 	entry.win.activate();
@@ -371,6 +385,7 @@ function createAppWindow({
 	);
 
 	let shown = false;
+	let loaded = false;
 	// Writer's `showMainWindow` is `getCurrentWindow().show()`: the frontend
 	// calls it after first render and again when a runtime open lands in a
 	// window the last Cmd+W hid.
@@ -388,7 +403,10 @@ function createAppWindow({
 		handlers: {
 			requests: createHandlers(state, { store, workspace, native, app: appBridge, emit }),
 			messages: {
-				ready: () => show("ready"),
+				ready: () => {
+					loaded = true;
+					show("ready");
+				},
 				title_bar_double_click: () => {
 					if (!isMac) toggleMaximizeWindow();
 					else if (win) titleBarDoubleClick(win);
@@ -423,11 +441,14 @@ function createAppWindow({
 		console.warn(`window ${win.id}: file drops not routed`);
 	setTimeout(() => show("fallback"), SHOW_FALLBACK_MS);
 
-	const flush = () =>
-		Promise.race([
+	const flush = async () => {
+		// Nothing can be typed before the page has loaded, or answer us.
+		if (!loaded) return true;
+		return Promise.race([
 			rpc.request.flush_saves().catch(() => false),
 			Bun.sleep(FLUSH_TIMEOUT_MS).then(() => false),
 		]);
+	};
 	const entry: AppWindow = {
 		id: win.id,
 		isMain,
@@ -449,17 +470,21 @@ function createAppWindow({
 	// macOS: the main window hides instead of closing, keeping its workspace,
 	// so a Dock click brings it straight back (Writer's CloseRequested).
 	// Any other window writes its pending edits first, then closes for real.
-	let flushed = false;
+	let closing = false;
+	let canClose = false;
 	win.on("will-close", (event) => {
-		if (quitting || flushed) return;
+		if (quitting || canClose) return;
 		(event as { response?: { allow: boolean } }).response = { allow: false };
 		if (isMain && isMac) {
 			win?.hide();
 			return;
 		}
-		void flush().then(() => {
-			flushed = true;
-			win?.requestClose();
+		if (closing) return;
+		closing = true;
+		void flush().then(async (saved) => {
+			canClose = saved || (await confirmDiscard("Close"));
+			closing = false;
+			if (canClose) win?.requestClose();
 		});
 	});
 	win.on("close", () => {
@@ -606,15 +631,24 @@ const appBridge: AppBridge = {
 // Every quit (menu, Dock, shortcut, last window closed) asks here first. Hold
 // it until each window has written its pending edits, then quit for real.
 let flushingForQuit = false;
+async function flushForQuit() {
+	const entries = windows.all();
+	const saved = await Promise.all(entries.map((entry) => entry.flush()));
+	const unsaved = entries.find((_, i) => !saved[i]);
+	if (unsaved && !(await confirmDiscard("Quit"))) {
+		flushingForQuit = false;
+		revealWindow(unsaved);
+		return;
+	}
+	quitting = true;
+	Utils.quit();
+}
 Electrobun.events.on("before-quit", (event) => {
 	if (quitting) return;
 	(event as { response?: { allow: boolean } }).response = { allow: false };
 	if (flushingForQuit) return;
 	flushingForQuit = true;
-	void Promise.all(windows.all().map((entry) => entry.flush())).then(() => {
-		quitting = true;
-		Utils.quit();
-	});
+	void flushForQuit();
 });
 
 // Dock click with every window hidden: bring the main window back.

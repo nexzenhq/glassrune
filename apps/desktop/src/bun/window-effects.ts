@@ -154,12 +154,22 @@ function windowsBackdrop(win: BrowserWindow) {
 	// Marking the frame active again keeps the system blur, with no timer or
 	// redraw of our own. Minimizing also blurs, and doing this then would leave
 	// the restored window drawn as inactive.
+	const setFrameActive = (active: boolean) => {
+		if (win.ptr && !user32.IsIconic(win.ptr))
+			user32.PostMessageW(win.ptr, WM_NCACTIVATE, active ? 1 : 0, 0);
+	};
+	let inBackground = false;
+	win.on("focus", () => {
+		inBackground = false;
+	});
 	win.on("blur", () => {
-		if (keepWhenInactive && win.ptr && !user32.IsIconic(win.ptr))
-			user32.PostMessageW(win.ptr, WM_NCACTIVATE, 1, 0);
+		inBackground = true;
+		if (keepWhenInactive) setFrameActive(true);
 	});
 	return (always: boolean) => {
 		keepWhenInactive = always;
+		// Another window changed the setting while this one was behind it.
+		if (inBackground) setFrameActive(always);
 	};
 }
 
