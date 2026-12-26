@@ -270,8 +270,11 @@ export function validateTerminalTarget(
 	return target;
 }
 
-/** macOS launch spec from Writer's `terminal_launch_specs`. */
+/** Launch spec from Writer's `terminal_launch_specs`. `start` opens a new
+ *  console in the child's working directory, which is `targetDir`. */
 export function terminalLaunchSpec(targetDir: string, preferred: string) {
+	if (process.platform === "win32")
+		return { program: "cmd.exe", args: ["/c", "start", "", preferred || "cmd.exe"] };
 	return { program: "open", args: ["-a", preferred || "Terminal", targetDir] };
 }
 

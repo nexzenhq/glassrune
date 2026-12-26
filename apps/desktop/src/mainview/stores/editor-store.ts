@@ -1260,6 +1260,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 // accessor instead (see `registerSaveStore`).
 registerSaveStore({
 	getOpenFile: (path) => useEditorStore.getState().openFiles.get(path),
+	getDirtyPaths: () =>
+		[...useEditorStore.getState().openFiles.values()]
+			.filter((file) => file.isDirty)
+			.map((file) => file.path),
 	markSaved: (path, diskContent, hasNewerChanges) =>
 		useEditorStore.getState().markSaved(path, diskContent, hasNewerChanges),
 	setSaveError: (path, error) => useEditorStore.getState().setSaveError(path, error),

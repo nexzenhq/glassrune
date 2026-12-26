@@ -83,7 +83,9 @@ export function isOpenTargetError(
 export function fileUrlToPath(url: string): string | null {
 	if (!url.startsWith("file://")) return null;
 	try {
-		return decodeURIComponent(new URL(url).pathname).replace(/(.)\/$/, "$1");
+		const path = decodeURIComponent(new URL(url).pathname).replace(/(.)\/$/, "$1");
+		// `file:///C:/a.md` has the pathname `/C:/a.md`.
+		return path.replace(/^\/([A-Za-z]:)/, "$1");
 	} catch {
 		return null;
 	}

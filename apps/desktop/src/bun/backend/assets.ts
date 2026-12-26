@@ -6,6 +6,7 @@
 
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
+import { isAbsolute } from "node:path";
 
 export interface AssetServer {
 	/** e.g. `http://127.0.0.1:53124/<token>`; append `/<encodeURIComponent(path)>`. */
@@ -33,7 +34,7 @@ export function startAssetServer(): AssetServer {
 				return new Response("Bad Request", { status: 400 });
 			}
 			try {
-				if (!path.startsWith("/") || !statSync(path).isFile()) {
+				if (!isAbsolute(path) || !statSync(path).isFile()) {
 					return new Response("Not Found", { status: 404 });
 				}
 			} catch {

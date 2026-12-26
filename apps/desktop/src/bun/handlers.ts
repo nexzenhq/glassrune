@@ -21,6 +21,7 @@ import { findFileByName, fuzzySearch, indexWorkspace } from "./backend/indexer";
 import type { AppDataStore } from "./backend/store";
 import type { WindowState } from "./backend/window-state";
 import { recordWrite } from "./backend/watcher";
+import { fromWebviewPaths, toWebviewPaths } from "./backend/wire-paths";
 import type { WorkspaceService } from "./backend/workspace";
 
 export type Handlers = {
@@ -45,6 +46,8 @@ export interface NativeBridge {
 	}): Promise<string[]>;
 	showContextMenu(items: ApplicationMenuItemConfig[]): void;
 	closeWindow(): void;
+	minimizeWindow(): void;
+	toggleMaximizeWindow(): void;
 }
 
 /** App-level operations that reach across windows (src/bun/index.ts). */
@@ -57,6 +60,8 @@ export interface AppBridge {
 	listSystemFonts(): string[];
 	/** Recents changed: rebuild the Dock menu. */
 	recentWorkspacesChanged(): void;
+	/** A global setting changed: apply the ones that live on the native window. */
+	globalSettingsChanged(): void;
 	/** Quit the app (the webview already ran the quit-shortcut guard). */
 	quit(): void;
 }
@@ -104,7 +109,14 @@ function allowedFileTypes(filters: { extensions: string[] }[] | undefined): stri
 
 function revealInFinder(path: string) {
 	if (!existsSync(path)) throw AppError.notFound(path);
-	const child = spawn("open", ["-R", path], { detached: true, stdio: "ignore" });
+	const child =
+		process.platform === "win32"
+			? // Explorer wants `/select,"<path>"` as is, not as one quoted argument.
+				spawn("explorer.exe", [`/select,"${path}"`], {
+					stdio: "ignore",
+					windowsVerbatimArguments: true,
+				})
+			: spawn("open", ["-R", path], { detached: true, stdio: "ignore" });
 	child.on("error", (error) => console.error("reveal_in_file_manager:", error));
 	child.unref();
 }
@@ -166,7 +178,10 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
 			if (configValue === null) throw AppError.io("Invalid value type");
 			try {
 				if (scope === "workspace") settings.setWorkspace(key, configValue);
-				else settings.setGlobal(key, configValue);
+				else {
+					settings.setGlobal(key, configValue);
+					app.globalSettingsChanged();
+				}
 			} catch (error) {
 				throw toAppError(error);
 			}
@@ -179,7 +194,10 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
 		reset_setting: ({ key, scope }) => {
 			try {
 				if (scope === "workspace") settings.resetWorkspace(key);
-				else settings.resetGlobal(key);
+				else {
+					settings.resetGlobal(key);
+					app.globalSettingsChanged();
+				}
 			} catch (error) {
 				throw toAppError(error);
 			}
@@ -260,6 +278,8 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
 		opener_open_url: ({ url }) => native.openExternal(url),
 		opener_open_path: ({ path }) => native.openPath(path),
 		window_close: () => native.closeWindow(),
+		window_minimize: () => native.minimizeWindow(),
+		window_toggle_maximize: () => native.toggleMaximizeWindow(),
 		app_quit: () => app.quit(),
 		show_context_menu: ({ items }) => native.showContextMenu(toElectrobunMenu(items)),
 	};
@@ -269,7 +289,8 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
 		const run = handlers[name] as (params: unknown) => unknown;
 		(handlers as Record<string, (params: unknown) => unknown>)[name] = async (params) => {
 			try {
-				return await run(params);
+				if (process.platform !== "win32") return await run(params);
+				return toWebviewPaths(await run(fromWebviewPaths(params)), name);
 			} catch (error) {
 				if (error instanceof InstallError) throw error;
 				throw toAppError(error);

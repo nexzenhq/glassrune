@@ -1,9 +1,10 @@
 import { create } from "zustand";
-import type { DirEntry } from "@/types/fs";
-import type { RestoreWorkspaceResponse } from "@/lib/ipc";
+import type { DirEntry, WorkspaceInfo } from "@/types/fs";
+import type { IndexCompleteEvent, RestoreWorkspaceResponse } from "@/lib/ipc";
 import * as tauri from "@/lib/ipc";
 import { getParentDir } from "@/lib/paths";
 import { getPreference, setPreference } from "@/lib/preferences";
+import { isWorkspaceEventCurrent } from "@/lib/workspace-events";
 import { saveSession, loadSession } from "@/lib/session";
 import { getEditorSessionSnapshot, useEditorStore } from "@/stores/editor-store";
 
@@ -16,6 +17,9 @@ interface WorkspaceState {
 	chromeMode: WorkspaceChromeMode;
 	fileCount: number;
 	isIndexing: boolean;
+	/** The last index the main process finished. A small folder is indexed before
+	 *  `openWorkspace` has set its root, so the result is kept for it. */
+	lastIndex: IndexCompleteEvent | null;
 	isStartupResolved: boolean;
 	directoryCache: Map<string, DirEntry[]>;
 	expandedDirs: Set<string>;
@@ -28,6 +32,7 @@ interface WorkspaceState {
 	 *  and user-initiated switches via the `restore_workspace` IPC). */
 	restoreFromBundle: (bundle: RestoreWorkspaceResponse) => Promise<void>;
 	closeWorkspace: () => Promise<void>;
+	completeIndex: (event: IndexCompleteEvent) => void;
 	setChromeMode: (mode: WorkspaceChromeMode) => void;
 	setStartupResolved: () => void;
 	refreshDirectory: (path: string) => Promise<void>;
@@ -90,6 +95,12 @@ function withNextWorkspaceGeneration(
 	return { ...next, workspaceGeneration: state.workspaceGeneration + 1 };
 }
 
+function indexStateFor(workspace: WorkspaceInfo, lastIndex: IndexCompleteEvent | null) {
+	return lastIndex && isWorkspaceEventCurrent(lastIndex.workspace, workspace)
+		? { fileCount: lastIndex.fileCount, isIndexing: false }
+		: { fileCount: workspace.file_count, isIndexing: true };
+}
+
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 	root: null,
 	workspaceEpoch: null,
@@ -97,6 +108,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 	chromeMode: "workspace",
 	fileCount: 0,
 	isIndexing: false,
+	lastIndex: null,
 	isStartupResolved: false,
 	directoryCache: new Map(),
 	expandedDirs: new Set(),
@@ -140,8 +152,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 				root: info.root,
 				workspaceEpoch: info.epoch,
 				chromeMode: "workspace",
-				fileCount: info.file_count,
-				isIndexing: true,
+				...indexStateFor(info, state.lastIndex),
 				directoryCache: new Map([[info.root, entries]]),
 				expandedDirs: new Set(),
 				pinnedFiles: [],
@@ -188,6 +199,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 		);
 	},
 
+	completeIndex: (event) =>
+		set((state) => {
+			const { root, workspaceEpoch: epoch } = state;
+			const current = root !== null && epoch !== null ? { root, epoch } : null;
+			if (!isWorkspaceEventCurrent(event.workspace, current)) return { lastIndex: event };
+			return {
+				lastIndex: event,
+				fileCount: event.fileCount,
+				isIndexing: false,
+				sidebarMetadataVersion: state.sidebarMetadataVersion + 1,
+			};
+		}),
+
 	restoreFromBundle: async (bundle) => {
 		// Clear editor state in case anything was hydrated by a parallel hook.
 		useEditorStore.setState({
@@ -202,8 +226,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 				root: bundle.workspace.root,
 				workspaceEpoch: bundle.workspace.epoch,
 				chromeMode: "workspace",
-				fileCount: bundle.workspace.file_count,
-				isIndexing: true,
+				...indexStateFor(bundle.workspace, state.lastIndex),
 				directoryCache: new Map([[bundle.workspace.root, bundle.entries]]),
 				expandedDirs: new Set(),
 				pinnedFiles: [],

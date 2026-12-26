@@ -8,7 +8,7 @@ Glassrune is a GPL-3.0 port of [Writer Computer](https://github.com/joelbqz/writ
 
 ## Requirements
 
-- macOS 14+
+- macOS 14+, or Windows 10+ (the blurred window needs Windows 11 22H2)
 - [Bun](https://bun.sh) 1.5+
 - [Hutch](https://github.com/blackboardsh/electrobun) (Electrobun's build CLI)
 

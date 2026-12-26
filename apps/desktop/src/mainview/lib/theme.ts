@@ -6,6 +6,7 @@ import {
 	type SettingDef,
 	type ThemeMode,
 } from "./settings-schema";
+import { IS_SOLID_WINDOW } from "./platform";
 
 export type ThemePreference = "system" | "light" | "dark";
 
@@ -33,6 +34,7 @@ const DERIVED_PRIMARIES: Partial<
 	Record<PrimarySuffix, (v: unknown) => [string, string]>
 > = {
 	translucent: (v) => {
+		if (IS_SOLID_WINDOW) return ["--bg-opacity", "1"];
 		const t = clamp(Number(v) || 0, 0, 100);
 		return ["--bg-opacity", String(1 - (t / 100) * 0.95)];
 	},

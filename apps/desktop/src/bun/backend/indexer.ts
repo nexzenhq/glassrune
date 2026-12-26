@@ -164,7 +164,7 @@ export async function indexWorkspace(
 		if (!name.endsWith(".md")) return;
 		files.push({
 			path,
-			relativePath: relative(root, path),
+			relativePath: relative(root, path).replaceAll(sep, "/"),
 			name,
 			modifiedAt: modifiedTime(path),
 		});

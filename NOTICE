@@ -11,6 +11,10 @@ Writer Computer is licensed under the GNU General Public License v3.0.
 Glassrune is a derivative work and is distributed under the same license
 (see LICENSE).
 
+The Windows part of apps/desktop/src/bun/window-effects.ts is adapted from Cutsy
+by Nexzen (https://github.com/nexzenhq/cutsy), also licensed under the GNU
+General Public License v3.0.
+
 Changes from upstream include, but are not limited to:
   - Replacing the Tauri v2 / Rust backend with an Electrobun / Bun backend.
   - Replacing Tauri plugin and IPC calls with a typed Electrobun RPC layer.

@@ -26,6 +26,7 @@ import type {
 
 // Wire types are defined once, next to the RPC contract.
 export type {
+	IndexCompleteEvent,
 	PendingOpenPayload,
 	RecentFile,
 	RestoreWorkspaceResponse,
