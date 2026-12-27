@@ -1,0 +1,59 @@
+---
+import Icon from "~/components/Icon.astro";
+import GlassWindow from "~/components/home/GlassWindow.astro";
+import Runes from "~/components/home/Runes.astro";
+import { REPO } from "~/lib/data/siteData";
+import { downloads } from "~/lib/releases";
+
+const [recommended] = downloads;
+---
+
+<section class="hero relative overflow-clip pb-16">
+	<div
+		class="hero-glow pointer-events-none absolute inset-0 -z-10"
+		aria-hidden="true"
+	></div>
+
+	<div
+		class="hero-copy mx-auto flex flex-col items-center px-4 text-center"
+		data-reveal-group
+	>
+		<h1 data-reveal class="leading-[1.02] tracking-[-0.025em] text-balance">
+			Plain markdown files, <span class="whitespace-nowrap">behind glass</span>
+		</h1>
+		<p
+			data-reveal
+			class="mt-5 max-w-[39rem] text-[15px] leading-relaxed text-balance text-white/85 md:text-base"
+		>
+			Glassrune is an editor for the notes you already have in a folder. It saves to the
+			same files, and lets as much of your desktop through as you like.
+		</p>
+		<div data-reveal class="mt-7 flex flex-wrap justify-center gap-2.5">
+			<a
+				href={recommended.mac}
+				data-win={recommended.win}
+				class="flex h-11 items-center rounded-full bg-white px-5 text-sm font-medium text-black shadow-[0_8px_30px_-6px] shadow-black/40 transition-transform hover:scale-[1.03] active:scale-100"
+			>
+				Download for macOS
+			</a>
+			<a
+				href={REPO}
+				target="_blank"
+				rel="noreferrer"
+				class="flex h-11 items-center gap-2 rounded-full border border-white/20 bg-black/15 px-4 text-sm font-medium shadow-[inset_0_1px_0_0] shadow-white/15 backdrop-blur-md transition-colors hover:bg-black/25 sm:px-5"
+			>
+				<Icon name="github" className="size-4" />
+				Star on GitHub
+				<Icon name="star" className="size-4 text-[#e3b341]" />
+			</a>
+		</div>
+	</div>
+
+	<!-- No data-reveal here: a filter on a parent would cut the window's blur off from the page. -->
+	<div class="relative mt-14">
+		<Runes class="absolute top-0 left-1/2 w-[max(94%,52rem)] -translate-x-1/2" />
+		<div class="relative mx-auto max-w-6xl px-3 pt-[max(6%,3.5rem)] md:px-6">
+			<GlassWindow />
+		</div>
+	</div>
+</section>

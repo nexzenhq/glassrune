@@ -1,5 +1,5 @@
 import { marked } from "marked";
-import { REPO } from "./site";
+import { channels, REPO } from "./data/siteData";
 
 interface GitHubRelease {
 	name: string | null;
@@ -23,9 +23,9 @@ marked.use({
 
 /** GitHub releases, read while the site builds, so a new release shows after the
  *  next deploy. Empty when GitHub can't be reached or the repo is private. */
-export async function getReleases() {
+async function getReleases() {
 	try {
-		const token = process.env["GITHUB_TOKEN"];
+		const token = process.env.GITHUB_TOKEN;
 		const response = await fetch(
 			`https://api.github.com/repos${new URL(REPO).pathname}/releases?per_page=20`,
 			{ headers: token ? { authorization: `Bearer ${token}` } : {} },
@@ -46,3 +46,12 @@ export async function getReleases() {
 		return [];
 	}
 }
+
+/** Read once per build and shared by every page. */
+export const releases = await getReleases();
+
+/** Stable's links only work once there is a stable release, so until then the
+ *  site offers Nightly alone. The first entry is the one to recommend. */
+export const downloads = releases.some((release) => !release.isNightly)
+	? [channels.stable, channels.nightly]
+	: [channels.nightly];

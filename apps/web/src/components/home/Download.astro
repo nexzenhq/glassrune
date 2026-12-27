@@ -1,0 +1,85 @@
+---
+import Logo from "~/components/Logo.astro";
+import { downloads } from "~/lib/releases";
+
+const QUARANTINE = "xattr -dr com.apple.quarantine /Applications/Glassrune*.app";
+const systems = [
+	["mac", "macOS"],
+	["win", "Windows"],
+] as const;
+---
+
+<section id="download" class="scroll-mt-24" aria-labelledby="download-title">
+	<div class="mx-auto max-w-6xl px-4 pb-24">
+		<div
+			class="relative isolate overflow-hidden rounded-[2rem] border bg-black px-6 py-14 text-center shadow-[inset_0_1px_0_0] shadow-white/10 md:py-24"
+			data-reveal
+		>
+			<div
+				class="glow-brand pointer-events-none absolute inset-0 -z-10"
+				aria-hidden="true"
+			></div>
+			<Logo className="justify-center" markClassName="h-12 md:h-14" showName={false} />
+			<h2
+				id="download-title"
+				class="mt-5 text-[clamp(1.75rem,6vw,3rem)] tracking-[-0.04em] text-balance"
+			>
+				Download Glassrune
+			</h2>
+			<p class="mx-auto mt-3 max-w-md text-sm leading-relaxed text-balance text-white/85">
+				Free and open source. Glassrune finds new versions by itself and installs them
+				when you say so.
+			</p>
+			<ul class="mx-auto mt-9 grid max-w-xl gap-2.5 text-left">
+				{downloads.map((channel) => (
+					<li class="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-white/15 bg-black/40 p-4 pl-6 backdrop-blur-md">
+						<div>
+							<h3 class="text-lg">{channel.label}</h3>
+							<p class="text-sm text-white/75">{channel.about}</p>
+						</div>
+						<div class="flex gap-2">
+							{systems.map(([system, label]) => (
+								<a
+									href={channel[system]}
+									class="flex h-11 items-center rounded-full bg-white px-5 text-sm font-medium text-black transition-transform hover:scale-[1.03] active:scale-100"
+								>
+									{label}
+									<span class="sr-only">, {channel.label}</span>
+								</a>
+							))}
+						</div>
+					</li>
+				))}
+			</ul>
+			<p class="mx-auto mt-6 max-w-xl text-sm text-balance text-white/85">
+				macOS 14 or newer on Apple silicon. Windows 10 or newer, 64-bit. The blur on
+				Windows needs Windows 11 22H2.
+			</p>
+		</div>
+
+		<div class="mt-12 grid gap-x-16 gap-y-10 px-2 text-sm md:grid-cols-2 md:px-6">
+			<div class="prose">
+				<h3 class="!mt-0">First launch on macOS</h3>
+				<p>
+					Glassrune is not signed by Apple yet, so macOS stops it once. Drag it into
+					Applications, open it and click <b>Done</b>. Then go to{" "}
+					<b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>.
+				</p>
+				<p>Or remove the block in a terminal:</p>
+				<pre tabindex="0"><code>{QUARANTINE}</code></pre>
+			</div>
+			<div class="prose">
+				<h3 class="!mt-0">First launch on Windows</h3>
+				<p>
+					Extract the whole <code>.zip</code>, then run the setup file inside. The app is
+					not signed yet, so if you see <b>Windows protected your PC</b>, click{" "}
+					<b>More info → Run anyway</b>.
+				</p>
+				<p>
+					Smart App Control blocks unsigned apps without that choice. Glassrune won't run
+					while it is on.
+				</p>
+			</div>
+		</div>
+	</div>
+</section>

@@ -1,27 +1,59 @@
 ---
-import { REPO, WRITER } from "@/lib/site";
+import Logo from "~/components/Logo.astro";
+import { footerLinks, siteData, WRITER } from "~/lib/data/siteData";
 ---
 
-<footer class="mt-24 border-t border-line text-haze">
-	<div class="page flex flex-wrap justify-between gap-x-12 gap-y-4 py-10 text-sm">
-		<p class="max-w-prose">
-			Free software under GPL-3.0. A port of{" "}
-			<a href={WRITER} class="link">
+<footer class="relative isolate overflow-clip border-t border-white/10">
+	<div
+		class="footer-glow pointer-events-none absolute inset-0 -z-10"
+		aria-hidden="true"
+	></div>
+	<div class="mx-auto grid max-w-6xl grid-cols-2 gap-10 px-6 py-14 md:grid-cols-[1fr_auto_auto] md:gap-x-20">
+		<div class="grid content-start gap-3 max-md:col-span-2">
+			<Logo className="text-lg" />
+			<p class="max-w-xs text-sm text-muted-foreground">
+				A free, open-source markdown editor for macOS and Windows.
+			</p>
+		</div>
+		{footerLinks.map((column) => (
+			<div class="md:text-right">
+				<p class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+					{column.title}
+				</p>
+				<ul class="mt-4 grid gap-2.5 text-sm">
+					{column.links.map((link) => (
+						<li>
+							<a
+								href={link.href}
+								target={link.external ? "_blank" : undefined}
+								rel={link.external ? "noreferrer" : undefined}
+								class="text-muted-foreground transition-colors hover:text-foreground"
+							>
+								{link.label}
+							</a>
+						</li>
+					))}
+				</ul>
+			</div>
+		))}
+	</div>
+	<div class="mx-auto flex max-w-6xl flex-wrap justify-between gap-2 px-6 pb-10 text-xs text-muted-foreground">
+		<p>
+			© {new Date().getFullYear()} {siteData.shortName}. Open source under GPL-3.0.
+		</p>
+		<p>
+			A port of{" "}
+			<a class="hover:text-white" href={WRITER}>
 				Writer Computer
 			</a>{" "}
 			by joelbqz.
 		</p>
-		<ul class="flex gap-6">
-			<li>
-				<a href={REPO} class="hover:text-frost">
-					Source code
-				</a>
-			</li>
-			<li>
-				<a href={`${REPO}/issues/new`} class="hover:text-frost">
-					Report a bug
-				</a>
-			</li>
-		</ul>
+	</div>
+	<div class="mx-auto max-w-6xl px-6">
+		<div class="@container">
+			<p class="footer-wordmark pointer-events-none select-none" aria-hidden="true">
+				{siteData.shortName}
+			</p>
+		</div>
 	</div>
 </footer>

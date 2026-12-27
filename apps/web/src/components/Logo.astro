@@ -1,0 +1,26 @@
+---
+import { cn } from "~/lib/utils";
+
+// Raido, the R rune from the app icon, drawn in the brand color.
+interface Props {
+	className?: string;
+	markClassName?: string;
+	showName?: boolean;
+}
+const { className, markClassName, showName = true } = Astro.props;
+---
+
+<span class={cn("flex items-center gap-2 font-bold tracking-tight", className)}>
+	<svg
+		viewBox="396 278 240 468"
+		aria-hidden="true"
+		class={cn("h-6 stroke-brand", markClassName)}
+		fill="none"
+		stroke-width="52"
+		stroke-linejoin="round"
+		stroke-linecap="round"
+	>
+		<path d="M430 312V712M430 312 590 420 430 520 600 712"></path>
+	</svg>
+	{showName && "Glassrune"}
+</span>

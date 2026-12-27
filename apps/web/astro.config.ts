@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, fontProviders } from "astro/config";
 
 export default defineConfig({
-	site: "https://glassrune.ardzero.dev",
+	site: "https://glassrune.nexzen.sh",
 	integrations: [sitemap()],
 	// One URL per page: pages build to docs.html, served at /docs.
 	trailingSlash: "never",
@@ -12,10 +12,17 @@ export default defineConfig({
 	fonts: [
 		{
 			provider: fontProviders.fontsource(),
-			name: "Familjen Grotesk",
-			cssVariable: "--font-familjen",
-			weights: ["400 700"],
-			fallbacks: ["system-ui", "sans-serif"],
+			name: "Sora",
+			cssVariable: "--font-sora",
+			weights: ["300 800"],
+			fallbacks: ["sans-serif"],
+		},
+		{
+			provider: fontProviders.fontsource(),
+			name: "Bricolage Grotesque",
+			cssVariable: "--font-bricolage",
+			weights: ["200 800"],
+			fallbacks: ["sans-serif"],
 		},
 	],
 });

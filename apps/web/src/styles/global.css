@@ -1,61 +1,111 @@
 @import "tailwindcss";
 
-@theme inline {
-	--font-sans: var(--font-familjen);
+:root {
+	font-size: 15px;
+	--background: #0b0d1a;
+	--foreground: #e9edf8;
+	--muted: #151930;
+	--muted-foreground: #a3acc7;
+	--border: oklch(1 0 0 / 10%);
+	--radius: 0.625rem;
+}
 
-	/* Colors from the app icon: night glass, ice light. */
-	--color-night: #0b0d1a;
-	--color-pane: #151930;
-	--color-line: #2a3050;
-	--color-frost: #e9edf8;
-	--color-haze: #a3acc7;
-	--color-ice: #9fe3ff;
+@media (min-width: 1600px) {
+	:root {
+		font-size: 17px;
+	}
+}
+@media (min-width: 1800px) {
+	:root {
+		font-size: 18px;
+	}
+}
+
+@theme inline {
+	--font-sans: var(--font-sora);
+	/* Ice, the light in the app icon. The other colors above come from the icon too. */
+	--color-brand: #9fe3ff;
+	--font-heading: var(--font-bricolage);
+
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) + 4px);
+	--radius-2xl: calc(var(--radius) * 1.8);
+	--radius-3xl: calc(var(--radius) * 2.2);
+	--radius-4xl: calc(var(--radius) * 2.6);
+
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-border: var(--border);
 }
 
 @layer base {
+	*,
+	::after,
+	::before,
+	::backdrop,
+	::file-selector-button {
+		border-color: var(--color-gray-200, currentColor);
+		min-width: 0;
+	}
+	::-webkit-scrollbar {
+		width: 9px;
+		height: 8px;
+	}
+	::-webkit-scrollbar-thumb {
+		border-radius: 10px;
+		background-color: color-mix(in oklab, var(--foreground) 20%, transparent);
+	}
+	::-webkit-scrollbar-thumb:hover {
+		background-color: color-mix(in oklab, var(--foreground) 35%, transparent);
+		cursor: pointer;
+	}
+	::-webkit-scrollbar-track {
+		background-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+	}
 	html {
 		color-scheme: dark;
-		scroll-behavior: smooth;
-		@apply bg-night font-sans text-frost antialiased;
-	}
-	h1,
-	h2,
-	h3 {
-		@apply font-semibold tracking-tight text-balance;
+		overflow-x: clip;
+		/* reserves space for the scrollbar */
+		scrollbar-gutter: stable;
+		@apply font-sans;
 	}
 	:focus-visible {
-		@apply outline-2 outline-offset-4 outline-ice;
+		outline: 2px solid var(--color-brand);
+		outline-offset: 4px;
 	}
-	::selection {
-		@apply bg-ice text-night;
+	* {
+		@apply border-border;
 	}
-	@media (prefers-reduced-motion: reduce) {
-		html {
-			scroll-behavior: auto;
-		}
+	body {
+		font-feature-settings:
+			"rlig" 1,
+			"calt" 1;
+		@apply overflow-x-clip bg-background font-sans text-foreground antialiased;
+	}
+
+	*::selection {
+		color: black;
+		background-color: white;
+	}
+
+	button:not(:disabled),
+	[role="button"]:not(:disabled) {
+		cursor: pointer;
 	}
 }
 
-@utility page {
-	@apply mx-auto w-full max-w-6xl px-6;
-}
-
-@utility button {
-	@apply inline-flex h-12 items-center rounded-xl bg-ice px-5 font-semibold text-night transition-colors hover:bg-white;
-}
-
-@utility link {
-	@apply text-ice underline decoration-ice/40 underline-offset-4 hover:decoration-ice;
-}
-
-/* Rendered text: docs and release notes. */
+/* Rendered text: docs, privacy policy and release notes. */
 @utility prose {
-	@apply leading-relaxed text-haze;
+	@apply leading-relaxed text-white/75;
 	& :is(h2, h3) {
-		@apply scroll-mt-10 text-frost;
+		@apply scroll-mt-24 font-heading font-bold tracking-tight text-foreground;
 	}
 	& h2 {
-		@apply mt-14 text-2xl;
+		@apply mt-12 text-2xl;
 	}
 	& h3 {
 		@apply mt-8 text-lg;
@@ -73,21 +123,21 @@
 		@apply list-decimal;
 	}
 	& :is(strong, b, th) {
-		@apply font-semibold text-frost;
+		@apply font-semibold text-foreground;
 	}
 	& a {
-		@apply link;
+		@apply text-brand underline underline-offset-4;
 	}
 	& code {
-		@apply font-mono text-[0.9em] break-words text-frost;
+		@apply font-mono text-[0.9em] break-words text-foreground;
 	}
 	& pre {
-		@apply rounded-lg border border-line bg-pane p-4 whitespace-pre-wrap;
+		@apply rounded-xl border bg-muted p-4 whitespace-pre-wrap;
 	}
 	& table {
 		@apply w-full text-left;
 	}
 	& :is(th, td) {
-		@apply border-b border-line py-2.5 pr-4 align-top;
+		@apply border-b py-2.5 pr-4 align-top;
 	}
 }

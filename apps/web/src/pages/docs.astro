@@ -1,6 +1,6 @@
 ---
-import Layout from "@/layouts/Layout.astro";
-import { REPO } from "@/lib/site";
+import Layout from "~/layouts/Layout.astro";
+import { REPO } from "~/lib/data/siteData";
 
 const shortcuts = [
 	["Search files and commands", "P"],
@@ -26,15 +26,15 @@ const sections = [
 ---
 
 <Layout
-	title="Docs - Glassrune"
+	title="Docs"
 	description="Install Glassrune, open your folder of notes and learn the shortcuts."
 >
-	<div class="page grid gap-x-16 gap-y-10 pt-12 md:grid-cols-[10rem_minmax(0,42rem)]">
-		<nav aria-label="On this page" class="md:sticky md:top-10 md:self-start md:pt-3">
-			<ul class="flex flex-wrap gap-x-6 gap-y-3 text-haze md:grid">
+	<div class="mx-auto grid max-w-6xl gap-x-16 gap-y-10 px-6 pt-28 pb-24 md:grid-cols-[10rem_minmax(0,42rem)] md:pt-36">
+		<nav aria-label="On this page" class="md:sticky md:top-28 md:self-start md:pt-3">
+			<ul class="flex flex-wrap gap-x-6 gap-y-3 text-sm text-muted-foreground md:grid">
 				{sections.map(([id, label]) => (
 					<li>
-						<a href={`#${id}`} class="transition-colors hover:text-frost">
+						<a href={`#${id}`} class="transition-colors hover:text-foreground">
 							{label}
 						</a>
 					</li>
@@ -42,7 +42,9 @@ const sections = [
 			</ul>
 		</nav>
 		<article class="prose">
-			<h1 class="text-5xl text-frost">Docs</h1>
+			<h1 class="font-heading text-5xl font-extrabold tracking-tight text-foreground">
+				Docs
+			</h1>
 
 			<h2 id="install">Install</h2>
 			<p>
@@ -124,7 +126,7 @@ glassrune "Garden plan.md"`}</code></pre>
 						<tr>
 							<td>{action}</td>
 							<td>
-								<kbd class="text-frost">{keys}</kbd>
+								<kbd class="text-foreground">{keys}</kbd>
 							</td>
 						</tr>
 					))}
