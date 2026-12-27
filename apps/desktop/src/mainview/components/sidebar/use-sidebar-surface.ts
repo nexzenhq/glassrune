@@ -55,6 +55,7 @@ export function useSidebarSurface() {
 						sortMode,
 						foldersFirst,
 						onNewFile: () => createRootEntry("file"),
+						onNewCanvas: () => createRootEntry("canvas"),
 						onNewFolder: () => createRootEntry("folder"),
 						onOpenInTerminal: () => {
 							void openSidebarDirectoryInTerminal(null);

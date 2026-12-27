@@ -1,0 +1,124 @@
+/* Excalidraw's own controls. The bars replace them; the dialogs, context menu
+   and text editor stay. Its API can't turn these off in 0.18.1. Left alone when
+   `bridge.ts` can't connect, so there is always a way to work. */
+.glassrune-canvas:not([data-native-ui]) .excalidraw {
+	.FixedSideContainer,
+	.App-bottom-bar,
+	.mobile-misc-tools-container,
+	.layer-ui__wrapper__footer,
+	.HintViewer,
+	.welcome-screen-center {
+		display: none !important;
+	}
+	.scroll-back-to-content {
+		bottom: 8.5rem;
+	}
+}
+
+/* Links out to Excalidraw's own site. Its dialogs are at the end of the body. */
+.excalidraw .HelpDialog__header {
+	display: none;
+}
+
+/* Not offered: these would leave sites out, or have no place here. */
+.glassrune-canvas .excalidraw .context-menu {
+	li:is(
+		[data-testid="copyAsPng"],
+		[data-testid="copyAsSvg"],
+		[data-testid="addToLibrary"],
+		[data-testid="zenMode"],
+		[data-testid="viewMode"],
+		[data-testid="stats"],
+		[data-testid="copyElementLink"]
+	) {
+		display: none;
+	}
+}
+.glassrune-canvas[data-site-selected] .excalidraw .context-menu {
+	li:is(
+		[data-testid="cropEditor"],
+		[data-testid="flipHorizontal"],
+		[data-testid="flipVertical"]
+	) {
+		display: none;
+	}
+}
+
+/* A site has its own link; Excalidraw's popup shows for editing it only. */
+.glassrune-canvas[data-site-selected]
+	.excalidraw
+	.excalidraw-hyperlinkContainer:not(:has(.excalidraw-hyperlinkContainer-input)) {
+	display: none;
+}
+
+.glassrune-canvas .excalidraw .context-menu hr {
+	border: 0;
+	border-top: 1px solid var(--line-subtler);
+
+	/* Nothing is left between this one and the next. */
+	&:is(
+		:has(+ [data-testid="copyAsPng"] + [data-testid="copyAsSvg"] + hr),
+		:has(+ [data-testid="addToLibrary"] + hr)
+	) {
+		display: none;
+	}
+}
+.glassrune-canvas[data-site-selected]
+	.excalidraw
+	.context-menu
+	hr:is(
+		:has(+ [data-testid="cropEditor"] + hr),
+		:has(+ [data-testid="flipHorizontal"] + [data-testid="flipVertical"] + hr)
+	) {
+	display: none;
+}
+
+/* Only the popups are raised, never the canvas itself, which would draw over
+   the bars (z 20) and the sites' links (z 10). */
+.glassrune-canvas .excalidraw .popover:has(.context-menu) {
+	z-index: 60;
+}
+.glassrune-canvas .excalidraw :is(.excalidraw-hyperlinkContainer, .sidebar) {
+	z-index: 15;
+}
+.glassrune-canvas .excalidraw .sidebar {
+	top: var(--chrome-height);
+}
+
+:is(.glassrune-canvas, body) .excalidraw {
+	--color-primary: var(--accent);
+	--color-primary-darker: color-mix(in srgb, var(--accent) 88%, black);
+	--color-primary-darkest: color-mix(in srgb, var(--accent) 76%, black);
+	--color-primary-light: color-mix(in srgb, var(--accent) 22%, white);
+	--color-selection: var(--accent);
+}
+
+/* The window's glass shows through until the board gets a color. */
+.glassrune-canvas .excalidraw,
+.glassrune-canvas .excalidraw .excalidraw__canvas {
+	background: transparent;
+}
+
+/* A site is being used: the canvas above it lets the pointer through. */
+.glassrune-canvas[data-interacting] .excalidraw,
+.glassrune-canvas[data-interacting] .excalidraw * {
+	pointer-events: none !important;
+}
+
+/* Excalidraw inverts its text editor in dark mode, which turns a white selection
+   black. A translucent color shows either way, and the text keeps its own. */
+.glassrune-canvas .excalidraw .excalidraw-wysiwyg::selection {
+	background-color: color-mix(in srgb, var(--accent) 45%, transparent);
+	color: currentcolor;
+}
+
+/* The app turns text selection off everywhere but in its own fields. */
+.glassrune-canvas .excalidraw .excalidraw-wysiwyg {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* Excalidraw inverts colors in dark mode, so what stands for them does too. */
+[data-theme="dark"] .excalidraw-color {
+	filter: invert(93%) hue-rotate(180deg);
+}

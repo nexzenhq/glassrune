@@ -3,6 +3,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { resolve } from "node:path";
+import { excalidraw } from "./scripts/vite-excalidraw";
 import { electrobunViteAliases } from "./.hutch/devkit/api/config/electrobun-vite";
 
 export default defineConfig({
@@ -11,6 +12,7 @@ export default defineConfig({
 			jsxImportSource: "@welldone-software/why-did-you-render",
 		}),
 		tailwindcss(),
+		excalidraw(),
 	],
 	resolve: {
 		alias: [

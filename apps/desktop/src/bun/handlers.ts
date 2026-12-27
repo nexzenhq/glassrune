@@ -15,6 +15,7 @@ import type {
 } from "../shared/rpc";
 import type { ReleaseChannel } from "../shared/release";
 import { fromJson, mapToObject, toJson } from "./backend/config";
+import { fetchImage, readBoardLibrary, saveToDownloads } from "./backend/board-library";
 import { InstallError } from "./backend/cli-install";
 import { AppError, toAppError } from "./backend/errors";
 import * as fsOps from "./backend/fs-ops";
@@ -40,6 +41,7 @@ export interface NativeBridge {
 	openExternal(url: string): void;
 	clipboardReadText(): string | null;
 	clipboardWriteText(text: string): void;
+	clipboardWriteImage(png: Uint8Array): void;
 	openFileDialog(opts: {
 		startingFolder: string;
 		allowedFileTypes: string;
@@ -173,6 +175,13 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
 		save_clipboard_image: ({ markdownFilePath, imageData, format }) =>
 			saveClipboardImage(markdownFilePath, imageData, format),
 
+		read_board_library: () =>
+			readBoardLibrary(requireWorkspace(state).root, state.fileIndex),
+		fetch_image: ({ url }) => fetchImage(url),
+		save_to_downloads: ({ name, base64 }) => saveToDownloads(name, base64),
+		clipboard_write_image: ({ pngBase64 }) =>
+			native.clipboardWriteImage(Buffer.from(pngBase64, "base64")),
+
 		open_workspace_in_file_manager: () =>
 			workspace.openInFileManager(state, native.openPath),
 		close_workspace: ({ root }) => workspace.close(state, root),
@@ -259,7 +268,8 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
 		create_directory: ({ path }) => fsOps.createDirectory(path),
 		create_sidebar_entry: ({ parentPath, kind }) => {
 			const { root, epoch } = requireWorkspace(state);
-			if (kind !== "file" && kind !== "folder") throw AppError.invalidPath(String(kind));
+			if (kind !== "file" && kind !== "canvas" && kind !== "folder")
+				throw AppError.invalidPath(String(kind));
 			return fsOps.createSidebarEntry(parentPath, root, kind, () => {
 				if (!state.isCurrent(root, epoch)) {
 					throw AppError.invalidPath(

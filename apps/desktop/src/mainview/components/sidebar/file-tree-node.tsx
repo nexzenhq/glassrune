@@ -75,7 +75,6 @@ export const FileTreeNode = memo(function FileTreeNode({
 	}
 
 	function handleContextMenu(event: MouseEvent<HTMLElement>) {
-		if (!entry.is_dir && !entry.is_markdown) return;
 		if (!onContextMenu) return;
 		event.preventDefault();
 		event.stopPropagation();
@@ -97,7 +96,11 @@ export const FileTreeNode = memo(function FileTreeNode({
 					className="flex w-5 shrink-0 items-center justify-center text-current antialiased"
 					aria-hidden="true"
 				>
-					{entry.is_dir ? <FolderIcon isExpanded={isExpanded} /> : <FileIcon />}
+					{entry.is_dir ? (
+						<FolderIcon isExpanded={isExpanded} />
+					) : (
+						<FileIcon path={entry.path} />
+					)}
 				</span>
 				<input
 					ref={inputRef}
@@ -159,7 +162,7 @@ export const FileTreeNode = memo(function FileTreeNode({
 					</>
 				) : (
 					<span className="opacity-60 group-hover:opacity-100">
-						<FileIcon />
+						<FileIcon path={entry.path} />
 					</span>
 				)}
 			</span>

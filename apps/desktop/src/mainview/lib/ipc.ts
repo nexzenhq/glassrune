@@ -7,6 +7,7 @@ import {
 } from "@/lib/native";
 import sidebarEntryKinds from "@shared/sidebar-entry-kinds.json";
 import type {
+	BoardLibrary,
 	DriveFolder,
 	DriveState,
 	ImageSaveResult,
@@ -152,7 +153,9 @@ export async function pickFile(): Promise<string | null> {
 		directory: false,
 		multiple: false,
 		title: "Open File",
-		filters: [{ name: "Markdown", extensions: ["md", "mdx", "markdown", "txt"] }],
+		filters: [
+			{ name: "Documents", extensions: ["md", "mdx", "markdown", "txt", "excalidraw"] },
+		],
 	});
 	return selected;
 }
@@ -331,4 +334,21 @@ export function saveClipboardImage(
 	format: string,
 ): Promise<ImageSaveResult> {
 	return invoke("save_clipboard_image", { markdownFilePath, imageData, format });
+}
+
+// Canvas commands
+export function readBoardLibrary(): Promise<BoardLibrary> {
+	return invoke("read_board_library");
+}
+
+export function fetchImage(url: string): Promise<{ type: string; base64: string }> {
+	return invoke("fetch_image", { url });
+}
+
+export function saveToDownloads(name: string, base64: string): Promise<string> {
+	return invoke("save_to_downloads", { name, base64 });
+}
+
+export function copyImage(pngBase64: string): Promise<void> {
+	return invoke("clipboard_write_image", { pngBase64 });
 }

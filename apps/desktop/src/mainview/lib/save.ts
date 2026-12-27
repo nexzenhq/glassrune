@@ -1,6 +1,7 @@
 import { useSettingsStore } from "@/stores/settings-store";
 import type { OpenFile } from "@/hooks/editor-api";
 import { serializeDocument } from "@/lib/frontmatter";
+import { commitPendingEdits } from "@/lib/pending-edits";
 import * as tauri from "@/lib/ipc";
 
 const THROTTLE_MS = 1000;
@@ -90,6 +91,7 @@ export function cancelSave(path: string) {
 /** Write every unsaved edit now, including ones whose last save failed. Called
  *  before a window closes. Resolves to false when an edit could not be saved. */
 export async function flushSaves(): Promise<boolean> {
+	commitPendingEdits();
 	const { getDirtyPaths } = requireStore();
 	const paths = getDirtyPaths();
 	// A failed save leaves no controller behind, so make sure each file has one.

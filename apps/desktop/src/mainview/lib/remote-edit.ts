@@ -1,4 +1,5 @@
 import type { WebviewRequests } from "../../shared/rpc";
+import { commitPendingEdits } from "@/lib/pending-edits";
 import { isSaveInFlight } from "@/lib/save";
 import { useEditorStore } from "@/stores/editor-store";
 
@@ -12,6 +13,7 @@ export function acceptRemoteEdit({
 	expected,
 	next,
 }: AcceptRemoteEdit["params"]): AcceptRemoteEdit["response"] {
+	commitPendingEdits();
 	const { openFiles, reloadFromDisk } = useEditorStore.getState();
 	const file = openFiles.get(path);
 	if (!file) return "not-open";

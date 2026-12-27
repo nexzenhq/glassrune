@@ -21,6 +21,7 @@ const PATH_FIELDS = new Set([
 	"defaultPath",
 	"relative_path",
 	"absolute_path",
+	"boards",
 ]);
 
 /** Requests whose response is itself a path or a list of paths. */
@@ -28,6 +29,7 @@ const PATH_RESPONSES = new Set([
 	"dialog_open",
 	"find_file_by_name",
 	"get_recent_workspaces",
+	"save_to_downloads",
 ]);
 
 type Convert = (path: string) => string;

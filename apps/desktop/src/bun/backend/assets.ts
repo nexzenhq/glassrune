@@ -40,7 +40,13 @@ export function startAssetServer(): AssetServer {
 			} catch {
 				return new Response("Not Found", { status: 404 });
 			}
-			return new Response(Bun.file(path), { headers: { "Cache-Control": "no-cache" } });
+			return new Response(Bun.file(path), {
+				headers: {
+					"Cache-Control": "no-cache",
+					// The token keeps others out; a board reads the bytes of its images.
+					"Access-Control-Allow-Origin": "*",
+				},
+			});
 		},
 	});
 	return {

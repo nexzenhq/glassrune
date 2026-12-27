@@ -9,6 +9,7 @@ import { SIDEBAR_SORT_MODES, type SidebarSortMode } from "./sidebar-sort";
 export type SidebarSurfaceToggleId = "toggle-search" | "toggle-recents" | "folders-first";
 export type SidebarSurfaceActionId =
 	| "new-file"
+	| "new-canvas"
 	| "new-folder"
 	| "open-terminal"
 	| "open-file-manager";
@@ -17,6 +18,7 @@ interface SidebarSurfaceWorkspaceActions {
 	sortMode: SidebarSortMode;
 	foldersFirst: boolean;
 	onNewFile: () => void;
+	onNewCanvas: () => void;
 	onNewFolder: () => void;
 	onOpenInTerminal: () => void;
 	onOpenInFileManager: () => void;
@@ -117,6 +119,12 @@ export function buildSidebarSurfaceMenuItemsSpec(
 			id: "new-file",
 			text: "New File",
 			action: state.workspaceActions.onNewFile,
+		},
+		{
+			kind: "item",
+			id: "new-canvas",
+			text: "New Canvas",
+			action: state.workspaceActions.onNewCanvas,
 		},
 		{
 			kind: "item",

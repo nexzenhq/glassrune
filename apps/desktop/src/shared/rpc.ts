@@ -145,6 +145,15 @@ export interface DriveFolder {
 	name: string;
 }
 
+/** What the open workspace has to put on a canvas board. */
+export interface BoardLibrary {
+	/** Paths of the workspace's boards. */
+	boards: string[];
+	/** Newest first. */
+	notes: { path: string; title: string; tags: string[] }[];
+	images: { path: string; name: string }[];
+}
+
 export type SettingScope = "global" | "workspace";
 
 /** `watcher.rs::FileChangeEvent` (serde camelCase). */
@@ -236,6 +245,13 @@ export type AppRPC = {
 				{ markdownFilePath: string; imageData: number[]; format: string },
 				ImageSaveResult
 			>;
+
+			// canvas boards
+			read_board_library: Req<NoParams, BoardLibrary>;
+			fetch_image: Req<{ url: string }, { type: string; base64: string }>;
+			/** Never overwrites. Returns the path of the new file. */
+			save_to_downloads: Req<{ name: string; base64: string }, string>;
+			clipboard_write_image: Req<{ pngBase64: string }, void>;
 
 			// workspace
 			open_workspace_in_file_manager: Req<NoParams, void>;

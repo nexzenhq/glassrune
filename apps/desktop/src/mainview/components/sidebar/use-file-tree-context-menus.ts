@@ -162,6 +162,9 @@ export function useFileTreeContextMenus({
 				onNewFile: () => {
 					createChildEntry(entry, "file");
 				},
+				onNewCanvas: () => {
+					createChildEntry(entry, "canvas");
+				},
 				onNewFolder: () => {
 					createChildEntry(entry, "folder");
 				},

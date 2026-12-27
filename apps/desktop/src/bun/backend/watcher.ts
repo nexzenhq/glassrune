@@ -7,10 +7,10 @@
 // `path.exists()` over the event kind for membership changes).
 
 import { statSync, watch, type FSWatcher } from "node:fs";
-import { basename, dirname, extname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import type { FileChangeEvent, WorkspaceIdentity } from "../../shared/rpc";
 import { readWorkspaceLayer, WORKSPACE_CONFIG_DIR } from "./config";
-import { modifiedTime } from "./fs-ops";
+import { isDocumentName, modifiedTime } from "./fs-ops";
 import { isGitignorePath, WorkspaceIgnore } from "./ignore";
 import { indexWorkspace } from "./indexer";
 import type { Disposable, IndexedFile, WindowState } from "./window-state";
@@ -138,7 +138,7 @@ export async function applyBatch(
 			continue;
 		}
 
-		const isMd = !isDir && extname(path) === ".md";
+		const isDocument = !isDir && isDocumentName(basename(path));
 		const indexed = state.fileIndex.find((f) => f.path === path);
 		const kind: FileChangeEvent["kind"] = !exists
 			? "deleted"
@@ -147,7 +147,7 @@ export async function applyBatch(
 				: "created";
 
 		// Index maintenance from ground truth.
-		if (isMd && exists) {
+		if (isDocument && exists) {
 			const modifiedAt = modifiedTime(path);
 			if (indexed) {
 				state.updateIndexModifiedAt(path, modifiedAt);

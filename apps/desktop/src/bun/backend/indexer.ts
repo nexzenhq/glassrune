@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import type { Ignore } from "ignore";
 import type { SearchResult } from "../../mainview/types/fs";
-import { modifiedTime } from "./fs-ops";
+import { isDocumentName, modifiedTime } from "./fs-ops";
 import { loadGitignoreFile, matchScoped } from "./ignore";
 import type { CancelToken, IndexedFile } from "./window-state";
 
@@ -121,7 +121,7 @@ function isIgnored(stack: Scoped[], path: string, isDir: boolean): boolean {
 /** Walk visible, non-ignored files under `root`, calling `onFile` for each.
  *  Yields to the event loop between directories and stops early when
  *  `cancel.cancelled` flips. */
-async function walk(
+export async function walk(
 	root: string,
 	cancel: CancelToken,
 	onFile: (path: string, name: string) => void,
@@ -161,7 +161,7 @@ export async function indexWorkspace(
 ): Promise<IndexedFile[]> {
 	const files: IndexedFile[] = [];
 	await walk(root, cancel, (path, name) => {
-		if (!name.endsWith(".md")) return;
+		if (!isDocumentName(name)) return;
 		files.push({
 			path,
 			relativePath: relative(root, path).replaceAll(sep, "/"),

@@ -1221,6 +1221,7 @@ describe("workspace-store closeWorkspace", () => {
 						isDirty: false,
 						isLoading: false,
 						saveError: null,
+						id: 1,
 						reloadVersion: 0,
 						scrollPos: 0,
 						cursorPos: 0,

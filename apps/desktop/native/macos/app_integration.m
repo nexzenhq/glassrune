@@ -13,6 +13,7 @@
 // with glassrune_free after reading it.
 
 #import <Cocoa/Cocoa.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <WebKit/WebKit.h>
 #import <objc/runtime.h>
 
@@ -124,9 +125,25 @@ typedef void (*DropCallback)(void *window, char *paths);
 static DropCallback gDropCallback = NULL;
 static NSMutableDictionary<NSString *, NSValue *> *gOriginalImps = nil;
 
-static NSArray<NSURL *> *droppedFileURLs(id<NSDraggingInfo> info) {
-  return [info.draggingPasteboard readObjectsForClasses:@[ NSURL.class ]
-                                                options:@{NSPasteboardURLReadingFileURLsOnlyKey : @YES}];
+// In site_views.m.
+extern bool glassrune_page_takes_images(id page);
+
+static BOOL isImageFile(NSURL *url) {
+  UTType *type = [UTType typeWithFilenameExtension:url.pathExtension];
+  return [type conformsToType:UTTypeImage];
+}
+
+/// The dropped files the app opens. Empty when the page takes the drop itself:
+/// text, or images onto a board.
+static NSArray<NSURL *> *droppedFileURLs(id page, id<NSDraggingInfo> info) {
+  NSArray<NSURL *> *urls = [info.draggingPasteboard
+      readObjectsForClasses:@[ NSURL.class ]
+                    options:@{NSPasteboardURLReadingFileURLsOnlyKey : @YES}];
+  if (!glassrune_page_takes_images(page)) return urls;
+  for (NSURL *url in urls) {
+    if (!isImageFile(url)) return urls;
+  }
+  return @[];
 }
 
 static IMP originalImp(id self, SEL sel) {
@@ -139,19 +156,19 @@ static IMP originalImp(id self, SEL sel) {
 }
 
 static NSDragOperation glassruneDraggingEntered(id self, SEL sel, id<NSDraggingInfo> info) {
-  if (droppedFileURLs(info).count > 0) return NSDragOperationCopy;
+  if (droppedFileURLs(self, info).count > 0) return NSDragOperationCopy;
   IMP orig = originalImp(self, sel);
   return orig ? ((NSDragOperation(*)(id, SEL, id))orig)(self, sel, info) : NSDragOperationNone;
 }
 
 static BOOL glassrunePrepareForDrag(id self, SEL sel, id<NSDraggingInfo> info) {
-  if (droppedFileURLs(info).count > 0) return YES;
+  if (droppedFileURLs(self, info).count > 0) return YES;
   IMP orig = originalImp(self, sel);
   return orig ? ((BOOL(*)(id, SEL, id))orig)(self, sel, info) : NO;
 }
 
 static BOOL glassrunePerformDrag(id self, SEL sel, id<NSDraggingInfo> info) {
-  NSArray<NSURL *> *urls = droppedFileURLs(info);
+  NSArray<NSURL *> *urls = droppedFileURLs(self, info);
   if (urls.count > 0) {
     NSMutableArray<NSString *> *paths = [NSMutableArray array];
     for (NSURL *url in urls) {

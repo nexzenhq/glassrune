@@ -7,6 +7,7 @@ import {
 
 export type FolderMenuActionId =
 	| "new-file"
+	| "new-canvas"
 	| "new-folder"
 	| "copy-relative-path"
 	| "copy-absolute-path"
@@ -17,6 +18,7 @@ export type FolderMenuActionId =
 
 export interface FolderContextMenuHandlers {
 	onNewFile: () => void;
+	onNewCanvas: () => void;
 	onNewFolder: () => void;
 	onCopyRelativePath: () => void;
 	onCopyAbsolutePath: () => void;
@@ -39,6 +41,7 @@ export function buildFolderMenuItemsSpec(
 > {
 	return [
 		{ kind: "item", id: "new-file", text: "New File", action: handlers.onNewFile },
+		{ kind: "item", id: "new-canvas", text: "New Canvas", action: handlers.onNewCanvas },
 		{ kind: "item", id: "new-folder", text: "New Folder", action: handlers.onNewFolder },
 		{ kind: "separator" },
 		{

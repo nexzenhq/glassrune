@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-	/* Single page background — applied once on body. Anything that needs an
+	/* Single page background — applied once, by .window-tint. Anything that needs an
      opaque-ish backdrop (mermaid blocks, code chips) reads --bg directly. */
 	--color-bg: var(--bg);
 	--color-surface-primary: var(--surface-primary);
@@ -45,7 +45,7 @@
 	--bg-opacity: 0.715;
 	--contrast: 0.328;
 
-	/* Derived background — applied once on body. Editor and settings pages
+	/* Derived background — applied once, by .window-tint. Editor and settings pages
      don't add their own bg layer; doing so would multiply opacity and break
      translucency. Every other surface uses fg-on-transparent so OS vibrancy
      bleeds through globally when bg-opacity < 1. */
@@ -152,6 +152,8 @@
 
 	--chrome-control-height: 32px;
 	--chrome-control-padding: 12px;
+	/* The tab bar, which panes reach under. */
+	--chrome-height: calc(var(--chrome-control-height) + var(--chrome-control-padding) * 2);
 	--chrome-drag-height: 72px;
 	--writer-editor-max-width: 734px;
 	/* One gap around the note: the same distance from the top edge and from
@@ -185,6 +187,15 @@
 	font-family: var(--ui-font);
 	line-height: 1.5;
 	color: var(--text-secondary);
+}
+
+/* The window's background, in index.html. An element of its own because live
+   sites on a canvas are behind the page and need holes cut in it
+   (lib/canvas/live-session.ts). */
+.window-tint {
+	position: fixed;
+	inset: 0;
+	z-index: -1;
 	background-color: var(--bg);
 }
 
@@ -323,9 +334,14 @@ body.tree-dragging [data-tree-path] {
 	position: absolute;
 	inset: 0;
 	border-radius: inherit;
-	background: color-mix(in srgb, var(--bg-base) 55%, transparent);
+	background: color-mix(in srgb, var(--bg-base) var(--card-opacity, 55%), transparent);
 	z-index: -1;
 	pointer-events: none;
+}
+
+/* Live sites on a canvas are behind the page, where a card's blur can't reach. */
+:root[data-live-sites] {
+	--card-opacity: 97%;
 }
 
 /* Modal variant of the card. `.surface-card` is deliberately translucent

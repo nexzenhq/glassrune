@@ -21,6 +21,7 @@ import type {
 import {
 	installDockMenu,
 	installDropHandler,
+	installSiteViews,
 	nativeFontFamilies,
 	setDockMenuItems,
 } from "./app-integration";
@@ -395,6 +396,7 @@ function createAppWindow({
 		},
 		clipboardReadText: () => Utils.clipboardReadText(),
 		clipboardWriteText: (text) => Utils.clipboardWriteText(text),
+		clipboardWriteImage: (png) => Utils.clipboardWriteImage(png),
 		openFileDialog: (opts) => Utils.openFileDialog(opts),
 		showContextMenu: (items) => {
 			contextMenuOwner = (action) => emit("context_menu_clicked", { action });
@@ -503,6 +505,7 @@ function createAppWindow({
 	keepMaximizedInWorkArea(win);
 	if (isMac && !installDropHandler(win, onWindowDrop))
 		console.warn(`window ${win.id}: file drops not routed`);
+	if (isMac && !installSiteViews(win)) console.warn(`window ${win.id}: no live sites`);
 	setTimeout(() => show("fallback"), SHOW_FALLBACK_MS);
 
 	const flush = async () => {
@@ -622,7 +625,7 @@ const drive = new DriveService({
 	trash: (path) => Utils.moveToTrash(path),
 	updateEditors: async (path, expected, next) => {
 		// The types an editor can open, see `pickFile`.
-		if (!/\.(md|mdx|markdown|txt)$/i.test(path)) return () => {};
+		if (!/\.(md|mdx|markdown|txt|excalidraw)$/i.test(path)) return () => {};
 		const edit = { path, expected: expected.toString(), next: next.toString() };
 		const accepted: AppWindow[] = [];
 		for (const entry of windows.all()) {

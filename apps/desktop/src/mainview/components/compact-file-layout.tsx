@@ -21,7 +21,7 @@ import {
 	useOpenFiles,
 } from "@/hooks/use-tabs";
 import { openStandaloneFile } from "@/hooks/use-open-drop";
-import { getFileName } from "@/lib/paths";
+import { fileKind } from "@/components/editor-area/page-kinds/file";
 import { CHROME_INSET } from "@/lib/platform";
 
 const PICKER_POPUP_ID = "compact-file-picker-popup";
@@ -73,7 +73,7 @@ export function CompactFileLayout() {
 	const currentPickerGeometryRef = useRef<PickerFrameGeometry | null>(null);
 	const activeFile = activeFilePath ? openFiles.get(activeFilePath) : null;
 	const title = activeFilePath
-		? activeFile?.title || getFileName(activeFilePath)
+		? activeFile?.title || fileKind.title({ kind: "file", path: activeFilePath })
 		: "Choose file";
 
 	const measurePickerMetrics = useCallback(() => {
@@ -464,7 +464,8 @@ export function CompactFileLayout() {
 				</div>
 			</div>
 
-			<div className="relative h-full min-w-0 bg-bg">
+			<div className="absolute inset-0 bg-bg" data-window-tint />
+			<div className="relative h-full min-w-0">
 				<EditorArea showFooter={false} />
 			</div>
 		</div>
