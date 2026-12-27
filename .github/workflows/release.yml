@@ -181,6 +181,9 @@ jobs:
       GLASSRUNE_CHANNEL: ${{ needs.plan.outputs.channel }}
       # Update URLs per channel live in apps/desktop/src/shared/release.ts.
       GLASSRUNE_RELEASE: "1"
+      # Google Drive sync. Without them the build ships with sync turned off.
+      GLASSRUNE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+      GLASSRUNE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       VERSION: ${{ needs.plan.outputs.version }}
       BUILD_ENV: ${{ needs.plan.outputs.env }}
     steps:

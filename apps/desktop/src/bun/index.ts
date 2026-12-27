@@ -12,7 +12,12 @@ import Electrobun, {
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { releaseChannelOf, type ReleaseChannel } from "../shared/release";
-import type { AppRPC, PendingOpenPayload, WebviewMessages } from "../shared/rpc";
+import type {
+	AppRPC,
+	PendingOpenPayload,
+	WebviewMessages,
+	WebviewRequests,
+} from "../shared/rpc";
 import {
 	installDockMenu,
 	installDropHandler,
@@ -23,7 +28,11 @@ import { startAssetServer } from "./backend/assets";
 import { cliStatus, installCli, uninstallCli } from "./backend/cli-install";
 import { Settings } from "./backend/config";
 import { resolveDataDir } from "./backend/data-dir";
+import { GoogleAuth } from "./backend/drive/auth";
+import { DriveClient } from "./backend/drive/client";
+import { DriveService } from "./backend/drive/service";
 import { AppError } from "./backend/errors";
+import { modifiedTime } from "./backend/fs-ops";
 import { listSystemFonts } from "./backend/fonts";
 import { fileUrlToPath, resolvePath } from "./backend/open-target";
 import { AppDataStore } from "./backend/store";
@@ -35,7 +44,7 @@ import {
 	WindowRegistry,
 	type RegisteredWindow,
 } from "./backend/window-registry";
-import { startFileWatcher, startWorkspaceWatcher } from "./backend/watcher";
+import { recordWrite, startFileWatcher, startWorkspaceWatcher } from "./backend/watcher";
 import { toWebviewPaths } from "./backend/wire-paths";
 import { WorkspaceService } from "./backend/workspace";
 import { createHandlers, type AppBridge, type NativeBridge } from "./handlers";
@@ -62,6 +71,7 @@ const WINDOW_SIZE = { width: 1200, height: 800 };
 const MIN_SIZE = { width: 800, height: 500 };
 const SHOW_FALLBACK_MS = 3000;
 const FLUSH_TIMEOUT_MS = 3000;
+const REMOTE_EDIT_TIMEOUT_MS = 3000;
 
 // Traffic lights, absolute (close button's top-left, in points from the
 // window's top-left). Writer's Tauri `trafficLightPosition {x: 20, y: 29}`
@@ -135,11 +145,17 @@ const viewUrl = `${baseUrl}?${viewParams}`;
 
 // -- Window registry (Writer's AppState + per-window labels) --
 
+type AcceptRemoteEdit = WebviewRequests["accept_remote_edit"];
+
 interface AppWindow extends RegisteredWindow {
 	win: BrowserWindow;
 	emit<K extends keyof WebviewMessages>(name: K, payload: WebviewMessages[K]): void;
 	/** Write pending edits; false when the page failed to or took too long. */
 	flush(): Promise<boolean>;
+	/** Offer the editor a synced version of a file. */
+	acceptRemoteEdit(
+		edit: AcceptRemoteEdit["params"],
+	): Promise<AcceptRemoteEdit["response"]>;
 	/** Re-read the settings that live on the native window. */
 	syncBackdrop(): void;
 }
@@ -356,6 +372,9 @@ function createAppWindow({
 		name: K,
 		payload: WebviewMessages[K],
 	) => {
+		if (name.startsWith("fs:") || name === "sidebar:metadata-changed") {
+			if (state.workspaceRoot) drive.noteLocalChange(state.workspaceRoot);
+		}
 		(rpc.send as unknown as Record<string, (p: unknown) => void>)[name](
 			isWindows ? toWebviewPaths(payload) : payload,
 		);
@@ -410,6 +429,7 @@ function createAppWindow({
 					watcherEvents,
 				);
 				refreshDockMenu();
+				void drive.sync(root);
 			},
 			startFileWatcher: (windowState, file, epoch) =>
 				startFileWatcher(windowState, file, epoch, watcherEvents),
@@ -435,7 +455,14 @@ function createAppWindow({
 	const rpc = BrowserView.defineRPC<AppRPC>({
 		maxRequestTime: Infinity,
 		handlers: {
-			requests: createHandlers(state, { store, workspace, native, app: appBridge, emit }),
+			requests: createHandlers(state, {
+				store,
+				workspace,
+				native,
+				app: appBridge,
+				drive,
+				emit,
+			}),
 			messages: {
 				ready: () => {
 					loaded = true;
@@ -489,6 +516,20 @@ function createAppWindow({
 			Bun.sleep(FLUSH_TIMEOUT_MS).then(() => false),
 		]);
 	};
+	const acceptRemoteEdit = async (edit: AcceptRemoteEdit["params"]) => {
+		// A page that is still starting reads the file soon, but maybe not soon enough.
+		if (!loaded) return "busy";
+		// Wakes a sleeping page, as in `flush`.
+		win?.webview.executeJavascript("void 0");
+		return Promise.race([
+			rpc.request
+				.accept_remote_edit(
+					isWindows ? { ...edit, path: edit.path.replaceAll("\\", "/") } : edit,
+				)
+				.catch(() => "busy" as const),
+			Bun.sleep(REMOTE_EDIT_TIMEOUT_MS).then(() => "busy" as const),
+		]);
+	};
 	const entry: AppWindow = {
 		id: win.id,
 		isMain,
@@ -496,6 +537,7 @@ function createAppWindow({
 		win,
 		emit,
 		flush,
+		acceptRemoteEdit,
 		syncBackdrop,
 	};
 	windows.add(entry);
@@ -552,6 +594,62 @@ function onWindowDrop(windowPtr: number, paths: string[]) {
 		}
 	}
 }
+
+// -- Google Drive --
+
+const googleClientId = process.env.GLASSRUNE_GOOGLE_CLIENT_ID;
+const google = (() => {
+	if (!googleClientId) return null;
+	const token = { service: localInfo.identifier, name: "google-drive" };
+	const auth = new GoogleAuth(
+		{ id: googleClientId, secret: process.env.GLASSRUNE_GOOGLE_CLIENT_SECRET },
+		{
+			get: () => Bun.secrets.get(token),
+			set: (value) => Bun.secrets.set({ ...token, value }),
+			delete: () => Bun.secrets.delete(token),
+		},
+		(url) => {
+			Utils.openExternal(url);
+		},
+	);
+	return { auth, client: new DriveClient(auth) };
+})();
+
+const drive = new DriveService({
+	dir: join(dataDir, "drive"),
+	google,
+	openRoots: () => windows.all().flatMap(({ state }) => state.workspaceRoot ?? []),
+	trash: (path) => Utils.moveToTrash(path),
+	updateEditors: async (path, expected, next) => {
+		// Editors only open markdown.
+		if (!/\.(md|markdown)$/i.test(path)) return () => {};
+		const edit = { path, expected: expected.toString(), next: next.toString() };
+		const accepted: AppWindow[] = [];
+		for (const entry of windows.all()) {
+			const answer = await entry.acceptRemoteEdit(edit);
+			if (answer === "accepted") accepted.push(entry);
+			if (answer !== "busy") continue;
+			// The file stays as it is for now, so put the others back.
+			for (const { state, emit } of accepted) {
+				const workspace = state.workspaceSnapshot();
+				emit("fs:file-changed", { path, kind: "modified", workspace });
+			}
+			return null;
+		}
+		return () => {
+			const modified_at = modifiedTime(path);
+			for (const { state, emit } of accepted) {
+				// They show it already. Reloading would cancel a save of newer typing.
+				recordWrite(state, path);
+				state.updateIndexModifiedAt(path, modified_at);
+				emit("sidebar:metadata-changed", { path, modified_at });
+			}
+		};
+	},
+	onChange: (state) => {
+		for (const entry of windows.all()) entry.emit("drive:state", state);
+	},
+});
 
 // -- Updates --
 
@@ -816,6 +914,7 @@ Electrobun.events.on("reopen", () => {
 
 refreshAppMenu();
 createAppWindow({ isMain: true });
+drive.start();
 installDockMenu((path) => {
 	try {
 		openWorkspaceWindow(path, null);

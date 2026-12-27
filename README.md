@@ -24,6 +24,19 @@ bun run dev:web  # the website, on :4321
 
 `bun run dev` and `bun run build` run Hutch scripts from `apps/desktop/hutch.config.ts`. Run `hutch electrobun prepare` in `apps/desktop` once before the first `verify`, because the Electrobun types live in the generated `.hutch/` folder.
 
+## Google Drive sync
+
+A workspace can sync both ways with a folder in Google Drive (Preferences → Google Drive). Glassrune only gets access to files it creates (`drive.file`). When a note changed on both sides, both versions are kept.
+
+Builds need a Google OAuth client, otherwise sync is turned off:
+
+1. In the [Google Cloud console](https://console.cloud.google.com), create a project and enable the Google Drive API.
+2. Set up the consent screen with the `drive.file` scope and publish it, which needs a homepage and a privacy policy URL. While it is in testing, Google signs people out every 7 days.
+3. Create an OAuth client of type **Desktop app**.
+4. Set `GLASSRUNE_GOOGLE_CLIENT_ID` and `GLASSRUNE_GOOGLE_CLIENT_SECRET` when you run or build the app. For development, put them in `.env.local` at the root and run `bun --env-file=.env.local run dev`. The Release workflow reads them from the `GOOGLE_CLIENT_ID` variable and the `GOOGLE_CLIENT_SECRET` secret.
+
+Hidden, gitignored and linked files, and files over 50 MB, are not synced.
+
 ## Releases
 
 ```bash

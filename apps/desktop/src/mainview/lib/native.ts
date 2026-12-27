@@ -24,6 +24,7 @@ import type {
 	NativeMenuItem,
 	WebviewMessageName,
 	WebviewMessages,
+	WebviewRequests,
 } from "../../shared/rpc";
 
 // -- Transport --
@@ -51,6 +52,16 @@ export function setFlushHandler(handler: () => Promise<boolean>) {
 	flushHandler = handler;
 }
 
+type RemoteEditHandler = (
+	edit: WebviewRequests["accept_remote_edit"]["params"],
+) => WebviewRequests["accept_remote_edit"]["response"];
+let remoteEditHandler: RemoteEditHandler = () => "not-open";
+
+/** How the editor takes a file that sync is about to replace. */
+export function setRemoteEditHandler(handler: RemoteEditHandler) {
+	remoteEditHandler = handler;
+}
+
 function createRpc(Electroview: typeof ElectroviewClass) {
 	return Electroview.defineRPC<AppRPC>({
 		// Tauri's invoke has no timeout; dialogs and big workspace walks can
@@ -59,6 +70,7 @@ function createRpc(Electroview: typeof ElectroviewClass) {
 		handlers: {
 			requests: {
 				flush_saves: () => flushHandler(),
+				accept_remote_edit: (edit) => remoteEditHandler(edit),
 			},
 			messages: {
 				"*": (name, payload) => dispatch(String(name), payload),

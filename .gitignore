@@ -9,3 +9,5 @@ artifacts/
 .cottontail-tmp/
 apps/desktop/native/out/
 .ref/
+.env
+.env.*

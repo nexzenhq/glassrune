@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useAllSettings, useResetSetting, useSetSetting } from "@/hooks/use-settings";
 import { SETTINGS_SCHEMA, type SettingDef } from "@/lib/settings-schema";
+import { DriveSection } from "./drive-section";
 import { SettingControl } from "./setting-control";
 import { ThemesSection } from "./themes-section";
 import { UpdatesSection } from "./updates-section";
@@ -90,6 +91,8 @@ export function SettingsPanel({ isActive }: { isActive: boolean }) {
 					<ThemesSection />
 
 					{afterThemes.map(([cat, defs]) => renderSection(cat, defs))}
+
+					<DriveSection />
 
 					<UpdatesSection />
 				</div>

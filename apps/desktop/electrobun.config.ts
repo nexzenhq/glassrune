@@ -8,6 +8,15 @@ const channel = process.env.GLASSRUNE_CHANNEL === "nightly" ? "nightly" : "stabl
 const icon = `assets/icon/${channel === "nightly" ? "nightly" : "icon"}`;
 const releaseUrl = process.env.GLASSRUNE_RELEASE ? RELEASE_CHANNELS[channel].url : "";
 
+/** Baked into the main process. Without them it reads the environment, which is
+ *  how dev builds get theirs. Desktop client ids are public by design. */
+const googleClient = Object.fromEntries(
+	["GLASSRUNE_GOOGLE_CLIENT_ID", "GLASSRUNE_GOOGLE_CLIENT_SECRET"].flatMap((name) => {
+		const value = process.env[name];
+		return value ? [[`process.env.${name}`, JSON.stringify(value)]] : [];
+	}),
+);
+
 export default {
 	app: {
 		name: "Glassrune",
@@ -35,6 +44,7 @@ export default {
 		mainProcess: "bun",
 		bun: {
 			entrypoint: "src/bun/index.ts",
+			define: googleClient,
 		},
 		// Vite builds to dist/, we copy from there
 		copy: {
