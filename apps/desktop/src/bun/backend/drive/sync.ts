@@ -76,7 +76,7 @@ export async function syncOnce(options: SyncOptions): Promise<SyncResult> {
 	const { files: local, tooBig } = files.scan((key) => base[key]);
 	// An unmounted disk leaves an empty folder behind. Better to stop than to empty
 	// the Drive folder as well.
-	if (local.size === 0 && Object.keys(base).length > 1)
+	if (local.size === 0 && Object.keys(base).length > 0)
 		throw new DriveError(
 			"folder",
 			"Every synced file is missing from this folder, so nothing was changed in Google Drive.",

@@ -621,19 +621,18 @@ const drive = new DriveService({
 	openRoots: () => windows.all().flatMap(({ state }) => state.workspaceRoot ?? []),
 	trash: (path) => Utils.moveToTrash(path),
 	updateEditors: async (path, expected, next) => {
-		// Editors only open markdown.
-		if (!/\.(md|markdown)$/i.test(path)) return () => {};
+		// The types an editor can open, see `pickFile`.
+		if (!/\.(md|mdx|markdown|txt)$/i.test(path)) return () => {};
 		const edit = { path, expected: expected.toString(), next: next.toString() };
 		const accepted: AppWindow[] = [];
 		for (const entry of windows.all()) {
 			const answer = await entry.acceptRemoteEdit(edit);
 			if (answer === "accepted") accepted.push(entry);
 			if (answer !== "busy") continue;
-			// The file stays as it is for now, so put the others back.
-			for (const { state, emit } of accepted) {
-				const workspace = state.workspaceSnapshot();
-				emit("fs:file-changed", { path, kind: "modified", workspace });
-			}
+			// The file stays as it is for now, so put the others back, unless someone
+			// typed there since.
+			const undo = { path, expected: edit.next, next: edit.expected };
+			for (const other of accepted) await other.acceptRemoteEdit(undo);
 			return null;
 		}
 		return () => {

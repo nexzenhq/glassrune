@@ -204,6 +204,15 @@ describe("not losing anything", () => {
 		expect(Object.keys(b.contents())).toHaveLength(2);
 	});
 
+	test("a workspace that lost its only file stops the sync", async () => {
+		const a = device();
+		a.write("only.md", "one");
+		await a.sync();
+		a.remove("only.md");
+		await expect(a.sync()).rejects.toThrow("Every synced file is missing");
+		expect(drive.contents()).toEqual({ "only.md": "one" });
+	});
+
 	test("a file that becomes ignored stays on both sides", async () => {
 		const { a } = await pair();
 		a.write(".gitignore", "sub/");
