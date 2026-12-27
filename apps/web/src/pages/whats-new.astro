@@ -1,9 +1,8 @@
 ---
 import Layout from "@/layouts/Layout.astro";
-import { getReleases } from "@/lib/releases";
+import { releases } from "@/lib/releases";
 import { REPO } from "@/lib/site";
 
-const releases = await getReleases();
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" });
 ---
 
@@ -11,7 +10,7 @@ const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: 
 	title="What's new - Glassrune"
 	description="Release notes for every version of Glassrune."
 >
-	<div class="page max-w-3xl pt-12">
+	<div class="page max-w-3xl pt-28 pb-24 md:pt-36">
 		<h1 class="text-5xl">What's new</h1>
 		{releases.length === 0 ? (
 			<p class="mt-5 text-lg text-haze">
@@ -22,9 +21,9 @@ const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: 
 				.
 			</p>
 		) : (
-			<ol class="mt-12 grid gap-14">
+			<ol class="mt-12 grid gap-5">
 				{releases.map(({ name, url, published, isNightly, html }) => (
-					<li>
+					<li class="min-w-0 surface p-6 break-words md:p-8">
 						<h2 class="text-2xl">
 							<a href={url} class="hover:text-ice">
 								{name}

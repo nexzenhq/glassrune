@@ -1,27 +1,34 @@
 @import "tailwindcss";
 
 @theme inline {
-	--font-sans: var(--font-familjen);
+	--font-sans: var(--font-sora);
+	--font-heading: var(--font-bricolage);
 
 	/* Colors from the app icon: night glass, ice light. */
 	--color-night: #0b0d1a;
 	--color-pane: #151930;
-	--color-line: #2a3050;
+	--color-line: rgb(255 255 255 / 0.1);
 	--color-frost: #e9edf8;
 	--color-haze: #a3acc7;
 	--color-ice: #9fe3ff;
+}
+
+/* Pages fade into each other where the browser can do it. */
+@view-transition {
+	navigation: auto;
 }
 
 @layer base {
 	html {
 		color-scheme: dark;
 		scroll-behavior: smooth;
+		font-size: clamp(15px, 1vw, 18px);
 		@apply bg-night font-sans text-frost antialiased;
 	}
 	h1,
 	h2,
 	h3 {
-		@apply font-semibold tracking-tight text-balance;
+		@apply font-heading font-extrabold tracking-tight text-balance;
 	}
 	:focus-visible {
 		@apply outline-2 outline-offset-4 outline-ice;
@@ -41,7 +48,7 @@
 }
 
 @utility button {
-	@apply inline-flex h-12 items-center rounded-xl bg-ice px-5 font-semibold text-night transition-colors hover:bg-white;
+	@apply inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-medium text-black transition-transform hover:scale-[1.03] active:scale-100;
 }
 
 @utility link {
@@ -52,7 +59,7 @@
 @utility prose {
 	@apply leading-relaxed text-haze;
 	& :is(h2, h3) {
-		@apply scroll-mt-10 text-frost;
+		@apply scroll-mt-24 text-frost;
 	}
 	& h2 {
 		@apply mt-14 text-2xl;
@@ -90,4 +97,102 @@
 	& :is(th, td) {
 		@apply border-b border-line py-2.5 pr-4 align-top;
 	}
+}
+
+/* A faint lit glass panel. */
+@utility surface {
+	@apply rounded-3xl border border-line bg-linear-to-b from-white/6 to-white/2;
+}
+
+/* Rises into place while it scrolls into view. Browsers without scroll timelines
+   show it in place. Never put this on a parent of GlassWindow: it stops the blur.
+   Not the `animation` shorthand: the build would merge the timeline into it, and
+   browsers reject that. */
+@utility reveal {
+	@media (prefers-reduced-motion: no-preference) {
+		animation-name: rise;
+		animation-fill-mode: both;
+		animation-timeline: view();
+		animation-range: entry 0% entry 50%;
+	}
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		translate: 0 var(--rise, 1.5rem);
+	}
+}
+
+.nav-fade {
+	--rise: 0;
+	backdrop-filter: blur(12px);
+	background: linear-gradient(rgb(0 0 0 / 0.85), transparent);
+	mask-image: linear-gradient(black 40%, transparent);
+	animation-name: rise;
+	animation-fill-mode: both;
+	animation-timeline: scroll();
+	animation-range: 0 40px;
+}
+
+/* Light behind the window, in the colors of the runes. */
+.hero-glow {
+	--horizon: 62%;
+	background:
+		radial-gradient(
+			34% 30% at 84% var(--horizon) in oklab,
+			#ff7a1fb3,
+			#ff7a1f40 55%,
+			transparent
+		),
+		radial-gradient(
+			70% 26% at 44% var(--horizon) in oklab,
+			#d8f3ffcc,
+			#9fe3ff8c 35%,
+			#7fd6ff33 70%,
+			transparent
+		),
+		radial-gradient(
+			92% var(--horizon) at 50% var(--horizon) in oklab,
+			#8fa4ff,
+			#5563dd 34%,
+			#2c3596 55%,
+			#141a4d 74%,
+			transparent
+		),
+		linear-gradient(#06070f, #0d1138 29%, #222d7e var(--horizon), var(--color-night));
+	mask-image: linear-gradient(black 65%, transparent 98%);
+}
+.card-glow {
+	background: radial-gradient(
+		85% 95% at 50% 120% in oklab,
+		#c9efff,
+		#5f74e6 40%,
+		#1b2468 66%,
+		transparent
+	);
+}
+:is(.hero-glow, .card-glow)::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: url("../assets/grain.svg");
+	opacity: 0.11;
+}
+
+.footer-glow {
+	background: radial-gradient(70% 85% at 50% 115%, #5f74e673, #1b246859 55%, transparent);
+}
+
+/* As wide as its container, and cut off by the end of the page. */
+.wordmark {
+	--rise: 70%;
+	height: 0.6em;
+	font: 800 17.3cqw / 0.8 var(--font-heading);
+	font-optical-sizing: none;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	background: linear-gradient(rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.05));
+	background-clip: text;
+	color: transparent;
 }

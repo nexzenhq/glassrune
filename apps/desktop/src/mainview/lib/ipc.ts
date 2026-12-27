@@ -7,6 +7,8 @@ import {
 } from "@/lib/native";
 import sidebarEntryKinds from "@shared/sidebar-entry-kinds.json";
 import type {
+	DriveFolder,
+	DriveState,
 	ImageSaveResult,
 	PendingOpenPayload,
 	RecentFile,
@@ -28,6 +30,9 @@ import type {
 
 // Wire types are defined once, next to the RPC contract.
 export type {
+	DriveFolder,
+	DriveLink,
+	DriveState,
 	IndexCompleteEvent,
 	PendingOpenPayload,
 	RecentFile,
@@ -284,6 +289,39 @@ export function installUpdate(): Promise<void> {
 
 export function switchReleaseChannel(channel: ReleaseChannel): Promise<void> {
 	return invoke("switch_release_channel", { channel });
+}
+
+// Google Drive commands. Progress arrives as "drive:state" events.
+export function getDriveState(): Promise<DriveState> {
+	return invoke("get_drive_state");
+}
+
+export function connectDrive(): Promise<void> {
+	return invoke("drive_connect");
+}
+
+export function cancelDriveConnect(): Promise<void> {
+	return invoke("drive_cancel_connect");
+}
+
+export function disconnectDrive(): Promise<void> {
+	return invoke("drive_disconnect");
+}
+
+export function listDriveFolders(): Promise<DriveFolder[]> {
+	return invoke("drive_list_folders");
+}
+
+export function linkDrive(folder: DriveFolder | null): Promise<void> {
+	return invoke("drive_link", { folder });
+}
+
+export function unlinkDrive(): Promise<void> {
+	return invoke("drive_unlink");
+}
+
+export function syncDriveNow(): Promise<void> {
+	return invoke("drive_sync_now");
 }
 
 // Image commands

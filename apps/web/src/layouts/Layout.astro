@@ -1,7 +1,7 @@
 ---
 import "@/styles/global.css";
 import { Font } from "astro:assets";
-import ogImage from "@/assets/og.png";
+import ogImage from "@/assets/og.webp";
 import Footer from "@/components/Footer.astro";
 import Nav from "@/components/Nav.astro";
 import { description as siteDescription } from "@/lib/site";
@@ -29,8 +29,10 @@ const image = new URL(ogImage.src, Astro.site).href;
 		) : (
 			<meta name="robots" content="noindex" />
 		)}
+		<link rel="icon" href="/favicon.ico" sizes="48x48" />
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+		<link rel="manifest" href="/site.webmanifest" />
 		<link rel="sitemap" href="/sitemap-index.xml" />
 		<meta property="og:type" content="website" />
 		<meta property="og:site_name" content="Glassrune" />
@@ -42,7 +44,8 @@ const image = new URL(ogImage.src, Astro.site).href;
 		<meta property="og:image:height" content={String(ogImage.height)} />
 		<meta property="og:image:alt" content="The Glassrune window over glowing runes" />
 		<meta name="twitter:card" content="summary_large_image" />
-		<Font cssVariable="--font-familjen" preload />
+		<Font cssVariable="--font-sora" preload />
+		<Font cssVariable="--font-bricolage" preload />
 	</head>
 	<body class="flex min-h-svh flex-col">
 		<Nav />

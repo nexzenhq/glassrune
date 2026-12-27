@@ -20,6 +20,7 @@ import { AppError, toAppError } from "./backend/errors";
 import * as fsOps from "./backend/fs-ops";
 import { saveClipboardImage } from "./backend/images";
 import { findFileByName, fuzzySearch, indexWorkspace } from "./backend/indexer";
+import type { DriveService } from "./backend/drive/service";
 import type { AppDataStore } from "./backend/store";
 import type { WindowState } from "./backend/window-state";
 import { recordWrite } from "./backend/watcher";
@@ -78,6 +79,7 @@ export interface HandlerContext {
 	workspace: WorkspaceService;
 	native: NativeBridge;
 	app: AppBridge;
+	drive: DriveService;
 	emit<K extends keyof WebviewMessages>(name: K, payload: WebviewMessages[K]): void;
 }
 
@@ -135,7 +137,7 @@ function requireWorkspace(state: WindowState) {
 }
 
 export function createHandlers(state: WindowState, ctx: HandlerContext): Handlers {
-	const { store, workspace, native, app } = ctx;
+	const { store, workspace, native, app, drive } = ctx;
 	const settings = state.settings;
 
 	const handlers: Handlers = {
@@ -158,6 +160,15 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
 		check_for_updates: () => app.checkForUpdates(),
 		install_update: () => app.installUpdate(),
 		switch_release_channel: ({ channel }) => app.switchReleaseChannel(channel),
+
+		get_drive_state: () => drive.state,
+		drive_connect: () => drive.connect(),
+		drive_cancel_connect: () => drive.cancelConnect(),
+		drive_disconnect: () => drive.disconnect(),
+		drive_list_folders: () => drive.listFolders(),
+		drive_link: ({ folder }) => drive.link(requireWorkspace(state).root, folder),
+		drive_unlink: () => drive.unlink(requireWorkspace(state).root),
+		drive_sync_now: () => drive.sync(requireWorkspace(state).root),
 
 		save_clipboard_image: ({ markdownFilePath, imageData, format }) =>
 			saveClipboardImage(markdownFilePath, imageData, format),

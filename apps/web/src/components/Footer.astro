@@ -1,27 +1,47 @@
 ---
+import Logo from "@/components/Logo.astro";
 import { REPO, WRITER } from "@/lib/site";
+
+const links = [
+	{ label: "Download", href: "/#download" },
+	{ label: "Docs", href: "/docs" },
+	{ label: "What's new", href: "/whats-new" },
+	{ label: "Privacy", href: "/privacy" },
+	{ label: "Source code", href: REPO },
+	{ label: "Report a bug", href: `${REPO}/issues/new` },
+];
 ---
 
-<footer class="mt-24 border-t border-line text-haze">
-	<div class="page flex flex-wrap justify-between gap-x-12 gap-y-4 py-10 text-sm">
-		<p class="max-w-prose">
-			Free software under GPL-3.0. A port of{" "}
-			<a href={WRITER} class="link">
-				Writer Computer
-			</a>{" "}
-			by joelbqz.
-		</p>
-		<ul class="flex gap-6">
-			<li>
-				<a href={REPO} class="hover:text-frost">
-					Source code
-				</a>
-			</li>
-			<li>
-				<a href={`${REPO}/issues/new`} class="hover:text-frost">
-					Report a bug
-				</a>
-			</li>
+<footer class="footer-glow overflow-clip border-t border-line text-sm text-haze">
+	<div class="page flex flex-wrap justify-between gap-x-20 gap-y-10 pt-14 pb-10">
+		<div class="max-w-xs">
+			<p class="flex items-center gap-2 text-lg font-bold tracking-tight text-frost">
+				<Logo />
+				Glassrune
+			</p>
+			<p class="mt-3">
+				Free software under GPL-3.0. A port of{" "}
+				<a href={WRITER} class="link">
+					Writer Computer
+				</a>{" "}
+				by joelbqz.
+			</p>
+		</div>
+		<ul class="grid grid-flow-col grid-rows-3 gap-x-16 gap-y-2.5">
+			{links.map(({ label, href }) => (
+				<li>
+					<a href={href} class="transition-colors hover:text-frost">
+						{label}
+					</a>
+				</li>
+			))}
 		</ul>
+	</div>
+	<div class="page">
+		<div class="@container">
+			<p class="wordmark reveal" aria-hidden="true">
+				Glassrune
+			</p>
+		</div>
 	</div>
 </footer>

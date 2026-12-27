@@ -6,7 +6,7 @@ export const description =
 
 /** File names are fixed per channel, so these always point at the newest build.
  *  They match what .github/workflows/release.yml uploads. */
-export const downloads = [
+export const channels = [
 	{
 		channel: "Stable",
 		about: "Tested releases.",

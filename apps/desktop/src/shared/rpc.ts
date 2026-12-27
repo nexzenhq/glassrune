@@ -116,6 +116,35 @@ export interface UpdateState {
 	error: string | null;
 }
 
+/** A workspace that syncs with a folder in Google Drive. */
+export interface DriveLink {
+	root: string;
+	folderName: string;
+	isSyncing: boolean;
+	/** Milliseconds; null until the first pass finished. */
+	lastSyncedAt: number | null;
+	error: string | null;
+	/** Files the last pass left out, and why. */
+	problems: { path: string; reason: string }[];
+	/** Copies made since launch because both sides had changed. */
+	conflicts: string[];
+}
+
+export interface DriveState {
+	/** False for builds made without a Google client id. */
+	isAvailable: boolean;
+	/** The email of the signed-in account. */
+	account: string | null;
+	isConnecting: boolean;
+	error: string | null;
+	links: DriveLink[];
+}
+
+export interface DriveFolder {
+	id: string;
+	name: string;
+}
+
 export type SettingScope = "global" | "workspace";
 
 /** `watcher.rs::FileChangeEvent` (serde camelCase). */
@@ -189,6 +218,18 @@ export type AppRPC = {
 			check_for_updates: Req<NoParams, void>;
 			install_update: Req<NoParams, void>;
 			switch_release_channel: Req<{ channel: ReleaseChannel }, void>;
+
+			// Google Drive
+			get_drive_state: Req<NoParams, DriveState>;
+			drive_connect: Req<NoParams, void>;
+			drive_cancel_connect: Req<NoParams, void>;
+			drive_disconnect: Req<NoParams, void>;
+			/** Folders that another device already syncs. */
+			drive_list_folders: Req<NoParams, DriveFolder[]>;
+			/** Sync the open workspace; without a folder, a new one is made in Drive. */
+			drive_link: Req<{ folder: DriveFolder | null }, void>;
+			drive_unlink: Req<NoParams, void>;
+			drive_sync_now: Req<NoParams, void>;
 
 			// images
 			save_clipboard_image: Req<
@@ -268,6 +309,12 @@ export type AppRPC = {
 			/** Stop input and write pending edits before the window goes away; false if
 			 *  one failed. Input stays off until `input:resume`. */
 			flush_saves: Req<NoParams, boolean>;
+			/** Sync is about to replace a file. "busy" when it is open here with
+			 *  edits that `expected` lacks. After "accepted" the editor shows `next`. */
+			accept_remote_edit: Req<
+				{ path: string; expected: string; next: string },
+				"accepted" | "not-open" | "busy"
+			>;
 		};
 		messages: {
 			"fs:file-changed": FileChangeEvent;
@@ -280,6 +327,7 @@ export type AppRPC = {
 			/** The window stays after all: take input again. */
 			"input:resume": undefined;
 			"update:state": UpdateState;
+			"drive:state": DriveState;
 			context_menu_clicked: { action: string };
 		};
 	}>;
@@ -289,5 +337,6 @@ export type BunRequests = AppRPC["bun"]["requests"];
 export type BunRequestName = keyof BunRequests;
 export type BunRequestParams<K extends BunRequestName> = BunRequests[K]["params"];
 export type BunRequestResponse<K extends BunRequestName> = BunRequests[K]["response"];
+export type WebviewRequests = AppRPC["webview"]["requests"];
 export type WebviewMessages = AppRPC["webview"]["messages"];
 export type WebviewMessageName = keyof WebviewMessages;

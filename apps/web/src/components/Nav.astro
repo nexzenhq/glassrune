@@ -1,29 +1,23 @@
 ---
+import GitHubIcon from "@/assets/github.svg";
+import Logo from "@/components/Logo.astro";
 import { REPO } from "@/lib/site";
 
 const links = [
 	{ label: "Docs", href: "/docs" },
 	{ label: "What's new", href: "/whats-new" },
-	{ label: "GitHub", href: REPO },
+	{ label: "Privacy", href: "/privacy" },
 ];
 ---
 
-<header class="relative z-10">
-	<nav aria-label="Main" class="page flex h-20 items-center justify-between gap-6">
-		<a href="/" class="flex items-center gap-2.5 text-lg font-semibold">
-			<svg viewBox="396 278 240 468" class="h-6" aria-hidden="true">
-				<path
-					d="M430 312V712M430 312 590 420 430 520 600 712"
-					class="stroke-ice"
-					fill="none"
-					stroke-width="52"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				></path>
-			</svg>
-			<span class="max-sm:sr-only">Glassrune</span>
+<header class="fixed inset-x-0 top-0 z-50">
+	<div class="nav-fade absolute inset-x-0 top-0 -z-10 h-24" aria-hidden="true"></div>
+	<nav aria-label="Main" class="page flex h-16 items-center gap-10 text-sm">
+		<a href="/" class="flex items-center gap-2 text-[17px] font-bold tracking-tight">
+			<Logo />
+			Glassrune
 		</a>
-		<ul class="flex items-center gap-5 text-haze sm:gap-8">
+		<ul class="flex items-center gap-8 text-haze max-md:hidden">
 			{links.map(({ label, href }) => (
 				<li>
 					<a href={href} class="py-2 transition-colors hover:text-frost">
@@ -32,5 +26,14 @@ const links = [
 				</li>
 			))}
 		</ul>
+		<div class="ml-auto flex items-center gap-4">
+			<a href={REPO} class="flex items-center gap-2 py-2 font-medium hover:text-ice">
+				<GitHubIcon class="size-4" />
+				<span class="max-sm:sr-only">GitHub</span>
+			</a>
+			<a href="/#download" class="button h-9 px-4">
+				Download
+			</a>
+		</div>
 	</nav>
 </header>
