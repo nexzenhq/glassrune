@@ -116,16 +116,24 @@ describe("chooseLiveSites", () => {
 
 describe("the hole a live site shows through", () => {
 	const hole = (x: number) => ({ x, y: 0, width: 100, height: 50, radius: 6 });
+	const pane = { x: 0, y: 0, width: 500, height: 500 };
 	const count = (path: string) => path.split("M").length - 2;
 
 	test("is there for every site, and only then", () => {
-		expect(toHolePath([])).toBe("");
-		expect(count(toHolePath([hole(0), hole(200)]))).toBe(2);
+		expect(toHolePath([], pane)).toBe("");
+		expect(count(toHolePath([hole(0), hole(200)], pane))).toBe(2);
 	});
 
 	test("isn't filled in again where two sites overlap", () => {
 		// Cut into the parts left of, in, and right of the overlap.
-		expect(count(toHolePath([hole(0), hole(60)]))).toBe(3);
+		expect(count(toHolePath([hole(0), hole(60)], pane))).toBe(3);
+	});
+
+	test("ends at the canvas, so nothing shows behind the sidebar", () => {
+		const path = toHolePath([hole(-40)], pane);
+		// The left corners are cut off, the right ones stay round.
+		expect(path).toContain("M0.00 0.00L54.00 0.00A6 6 0 0 1 60.00 6.00");
+		expect(toHolePath([hole(-100)], pane)).toBe("");
 	});
 });
 

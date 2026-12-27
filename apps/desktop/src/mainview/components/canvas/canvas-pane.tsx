@@ -100,6 +100,8 @@ const OpenBoard = ({ board, ...props }: OpenBoardProps) => {
 		<BoardContext value={store}>
 			<CanvasEditor board={board} store={store} {...props}>
 				<EmptyHint />
+				{/* Keeps the tabs readable over a site or an image of any color. */}
+				<div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[var(--chrome-drag-height)] bg-linear-to-b from-[color-mix(in_srgb,var(--bg-base)_80%,transparent)] from-50% to-transparent" />
 				<div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex flex-col items-center gap-2">
 					<ContextBar />
 					<BottomBar />

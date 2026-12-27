@@ -220,6 +220,12 @@ export const createLiveSession = ({
 		for (const { surface, at } of surfaces)
 			surface.style.clipPath = toHolePath(
 				holes,
+				{
+					x: -scrollX,
+					y: -scrollY,
+					width: pane.width / zoom,
+					height: pane.height / zoom,
+				},
 				(x, y) => [
 					pane.left - at.left + (x + scrollX) * zoom,
 					pane.top - at.top + (y + scrollY) * zoom,

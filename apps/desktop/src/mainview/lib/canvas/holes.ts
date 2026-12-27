@@ -44,29 +44,60 @@ const toDisjoint = (holes: readonly Hole[]): readonly Hole[] => {
 
 const FAR = 100_000;
 
-/** Everything but the holes. `project` turns their coordinates into the element's. */
+export const EVERYWHERE: Box = { x: -FAR, y: -FAR, width: 2 * FAR, height: 2 * FAR };
+
+/** The part of a hole inside `clip`. A corner that is cut off is square. */
+const toClipped = (hole: Hole, clip: Box) => {
+	const left = Math.max(hole.x, clip.x);
+	const top = Math.max(hole.y, clip.y);
+	const right = Math.min(hole.x + hole.width, clip.x + clip.width);
+	const bottom = Math.min(hole.y + hole.height, clip.y + clip.height);
+	if (left >= right || top >= bottom) return [];
+	const radius = Math.min(hole.radius, (right - left) / 2, (bottom - top) / 2);
+	const isLeftCut = left > hole.x;
+	const isTopCut = top > hole.y;
+	const isRightCut = right < hole.x + hole.width;
+	const isBottomCut = bottom < hole.y + hole.height;
+	return [
+		{
+			left,
+			top,
+			right,
+			bottom,
+			topLeft: isTopCut || isLeftCut ? 0 : radius,
+			topRight: isTopCut || isRightCut ? 0 : radius,
+			bottomRight: isBottomCut || isRightCut ? 0 : radius,
+			bottomLeft: isBottomCut || isLeftCut ? 0 : radius,
+		},
+	];
+};
+
+/**
+ * Everything but the holes, which end at `clip`: the window's background also
+ * goes behind the sidebar. `project` turns coordinates into the element's.
+ */
 export const toHolePath = (
 	holes: readonly Hole[],
+	clip: Box,
 	project: Project = (x, y) => [x, y],
 	scale = 1,
 ) => {
-	if (holes.length === 0) return "";
+	const parts = toDisjoint(holes).flatMap((hole) => toClipped(hole, clip));
+	if (parts.length === 0) return "";
 	const point = (x: number, y: number) =>
 		project(x, y)
 			.map((value) => value.toFixed(2))
 			.join(" ");
-	const paths = toDisjoint(holes).map(({ x, y, width, height, radius }) => {
-		const r = Math.min(radius, width / 2, height / 2);
-		const arc = `A${r * scale} ${r * scale} 0 0 1 `;
-		const right = x + width;
-		const bottom = y + height;
-		return [
-			`M${point(x + r, y)}`,
-			`L${point(right - r, y)}${arc}${point(right, y + r)}`,
-			`L${point(right, bottom - r)}${arc}${point(right - r, bottom)}`,
-			`L${point(x + r, bottom)}${arc}${point(x, bottom - r)}`,
-			`L${point(x, y + r)}${arc}${point(x + r, y)}Z`,
-		].join("");
-	});
+	const arc = (r: number) => `A${r * scale} ${r * scale} 0 0 1 `;
+	const paths = parts.map(
+		({ left, top, right, bottom, topLeft, topRight, bottomRight, bottomLeft }) =>
+			[
+				`M${point(left + topLeft, top)}`,
+				`L${point(right - topRight, top)}${arc(topRight)}${point(right, top + topRight)}`,
+				`L${point(right, bottom - bottomRight)}${arc(bottomRight)}${point(right - bottomRight, bottom)}`,
+				`L${point(left + bottomLeft, bottom)}${arc(bottomLeft)}${point(left, bottom - bottomLeft)}`,
+				`L${point(left, top + topLeft)}${arc(topLeft)}${point(left + topLeft, top)}Z`,
+			].join(""),
+	);
 	return `path(evenodd, "M${-FAR} ${-FAR}H${FAR}V${FAR}H${-FAR}Z${paths.join("")}")`;
 };
