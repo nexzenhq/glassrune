@@ -23,7 +23,8 @@ Every page is built ahead of time. Scripts are a few lines in the component that
 ## Verifying
 
 - `bun run verify` checks types, lint and format. `.astro` files are only checked by `bun run build`, so run that too.
-- Look at UI changes on a phone and a desktop width before handing back.
+- Look at UI changes on a phone and a desktop width before handing back: start the site with `bun run dev --background`, then `bun run shot / /docs` saves both to `.shots/`. Stop it with `bun run astro dev stop`.
+- After changing the hero, run `bun run generate:og`. After changing `public/favicon.svg`, run `bun run generate:icons`.
 
 ## Taste
 
