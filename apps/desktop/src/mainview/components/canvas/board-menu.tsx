@@ -22,7 +22,7 @@ import {
 	MenuSubTrigger,
 	MenuTrigger,
 } from "@/components/ui/menu";
-import { navigateToFile, removePathReferences } from "@/hooks/editor-api";
+import { getOpenFile, navigateToFile, removePathReferences } from "@/hooks/editor-api";
 import { useRefreshDirectory, useRemovePinnedFile } from "@/hooks/use-file-tree";
 import { useActiveFilePath } from "@/hooks/use-tabs";
 import { useWorkspaceRoot } from "@/hooks/use-workspace";
@@ -115,6 +115,10 @@ export function BoardMenu() {
 		tryTo("delete this canvas", async () => {
 			// What was just drawn must be in the file that undo brings back.
 			await flushSaves();
+			if (getOpenFile(path)?.isDirty) {
+				showEditorNotice("This canvas couldn't be saved, so it wasn't deleted.");
+				return;
+			}
 			const restore = await deleteBoard(path);
 			removePathReferences(path);
 			removePinnedFile(path);

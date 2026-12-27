@@ -269,7 +269,21 @@ bool glassrune_page_takes_images(id page) {
   _page = page;
   _views = [NSMutableDictionary dictionary];
   _covered = @[];
+  [NSNotificationCenter.defaultCenter addObserver:self
+                                         selector:@selector(close)
+                                             name:NSWindowWillCloseNotification
+                                           object:page.window];
   return self;
+}
+
+/// An X post and its web view hold on to each other, so they have to be closed.
+- (void)close {
+  [self activate:nil];
+  for (GlassruneSite *site in self.views.allValues) [site close];
+  [self.views removeAllObjects];
+  [self.host removeFromSuperview];
+  self.host = nil;
+  self.page = nil;
 }
 
 - (GlassruneSiteHost *)hostBelowPage {
@@ -492,7 +506,7 @@ bool glassrune_page_takes_images(id page) {
       didReceiveScriptMessage:(WKScriptMessage *)message
                  replyHandler:(void (^)(id, NSString *))reply {
   NSDictionary *body = message.body;
-  if (!message.frameInfo.isMainFrame || ![body isKindOfClass:NSDictionary.class]) {
+  if (!self.page || !message.frameInfo.isMainFrame || ![body isKindOfClass:NSDictionary.class]) {
     reply(nil, @"Not allowed");
     return;
   }

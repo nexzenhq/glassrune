@@ -123,6 +123,20 @@ describe("resolveWikiLink", () => {
 		expect(fuzzySearch).toHaveBeenCalledWith("Roadmap", 50);
 	});
 
+	test("tells a canvas from a note with the same name", async () => {
+		const [note, canvas] = ["Trips.md", "Trips.excalidraw"].map((filename) =>
+			makeResult({ path: `/vault/${filename}`, filename, relative_path: filename }),
+		);
+		const fuzzySearch = vi.fn().mockResolvedValue([note, canvas]);
+		const resolve = (raw: string) => resolveWikiLink(raw, "/vault", fuzzySearch, vi.fn());
+
+		expect(await resolve("Trips")).toEqual({ kind: "internal", path: note.path });
+		expect(await resolve("Trips.excalidraw")).toEqual({
+			kind: "internal",
+			path: canvas.path,
+		});
+	});
+
 	test("returns unresolved for ambiguous stem", async () => {
 		const fuzzySearch = vi.fn().mockResolvedValue([
 			makeResult({

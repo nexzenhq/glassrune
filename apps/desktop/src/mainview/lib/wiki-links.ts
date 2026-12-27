@@ -115,9 +115,11 @@ export async function resolveWikiLink(
 	// Stem lookup: find all files whose stem matches (case-insensitive)
 	const results = await fuzzySearch(target, 50);
 	const targetLower = target.toLowerCase();
-	const exactMatches = results.filter(
-		(r) => getFileStem(r.filename).toLowerCase() === targetLower,
-	);
+	const exactMatches = results.filter(({ filename }) => {
+		// A canvas's own name tells it from a note with the same stem.
+		const name = isBoardPath(target) ? filename : getFileStem(filename);
+		return name.toLowerCase() === targetLower;
+	});
 
 	const notes = exactMatches.filter((r) => !isBoardPath(r.path));
 	const matches = notes.length > 0 ? notes : exactMatches;
