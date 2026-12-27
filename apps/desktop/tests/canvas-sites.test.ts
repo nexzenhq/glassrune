@@ -135,6 +135,12 @@ describe("the hole a live site shows through", () => {
 		expect(path).toContain("M0.00 0.00L54.00 0.00A6 6 0 0 1 60.00 6.00");
 		expect(toHolePath([hole(-100)], pane)).toBe("");
 	});
+
+	test("is there however far out on the board the site is", () => {
+		const far = 500_000;
+		const path = toHolePath([hole(far)], null, (x, y) => [x - far, y]);
+		expect(path).toBe(toHolePath([hole(0)], null));
+	});
 });
 
 describe("getPlayer", () => {

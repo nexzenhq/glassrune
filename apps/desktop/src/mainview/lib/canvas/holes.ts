@@ -44,8 +44,6 @@ const toDisjoint = (holes: readonly Hole[]): readonly Hole[] => {
 
 const FAR = 100_000;
 
-export const EVERYWHERE: Box = { x: -FAR, y: -FAR, width: 2 * FAR, height: 2 * FAR };
-
 /** The part of a hole inside `clip`. A corner that is cut off is square. */
 const toClipped = (hole: Hole, clip: Box) => {
 	const left = Math.max(hole.x, clip.x);
@@ -73,16 +71,16 @@ const toClipped = (hole: Hole, clip: Box) => {
 };
 
 /**
- * Everything but the holes, which end at `clip`: the window's background also
- * goes behind the sidebar. `project` turns coordinates into the element's.
+ * Everything but the holes. They end at `clip`, if there is one: the window's
+ * background also goes behind the sidebar. `project` turns coordinates into the element's.
  */
 export const toHolePath = (
 	holes: readonly Hole[],
-	clip: Box,
+	clip: Box | null,
 	project: Project = (x, y) => [x, y],
 	scale = 1,
 ) => {
-	const parts = toDisjoint(holes).flatMap((hole) => toClipped(hole, clip));
+	const parts = toDisjoint(holes).flatMap((hole) => toClipped(hole, clip ?? hole));
 	if (parts.length === 0) return "";
 	const point = (x: number, y: number) =>
 		project(x, y)

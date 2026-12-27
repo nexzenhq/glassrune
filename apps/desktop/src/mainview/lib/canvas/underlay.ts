@@ -6,7 +6,7 @@
  * or zooming only changes the one transform on their parent.
  */
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { EVERYWHERE, toHolePath, type Hole } from "./holes";
+import { toHolePath, type Hole } from "./holes";
 import { toSite, type SiteData } from "./item-data";
 import { getPlayer } from "./players";
 import type { CanvasView } from "./view-memory";
@@ -104,7 +104,7 @@ export const createUnderlay = () => {
 			const above = [...shown]
 				.filter((other) => layerOf(other) > layerOf(id))
 				.flatMap(toHole);
-			const path = toHolePath(above, EVERYWHERE, (x, y) => {
+			const path = toHolePath(above, null, (x, y) => {
 				const point = toLocal(element, x, y);
 				return [point.x + element.width / 2, point.y + element.height / 2];
 			});
