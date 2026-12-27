@@ -1,111 +1,68 @@
 @import "tailwindcss";
 
-:root {
-	font-size: 15px;
-	--background: #0b0d1a;
-	--foreground: #e9edf8;
-	--muted: #151930;
-	--muted-foreground: #a3acc7;
-	--border: oklch(1 0 0 / 10%);
-	--radius: 0.625rem;
-}
-
-@media (min-width: 1600px) {
-	:root {
-		font-size: 17px;
-	}
-}
-@media (min-width: 1800px) {
-	:root {
-		font-size: 18px;
-	}
-}
-
 @theme inline {
 	--font-sans: var(--font-sora);
-	/* Ice, the light in the app icon. The other colors above come from the icon too. */
-	--color-brand: #9fe3ff;
 	--font-heading: var(--font-bricolage);
 
-	--radius-sm: calc(var(--radius) - 4px);
-	--radius-md: calc(var(--radius) - 2px);
-	--radius-lg: var(--radius);
-	--radius-xl: calc(var(--radius) + 4px);
-	--radius-2xl: calc(var(--radius) * 1.8);
-	--radius-3xl: calc(var(--radius) * 2.2);
-	--radius-4xl: calc(var(--radius) * 2.6);
+	/* Colors from the app icon: night glass, ice light. */
+	--color-night: #0b0d1a;
+	--color-pane: #151930;
+	--color-line: rgb(255 255 255 / 0.1);
+	--color-frost: #e9edf8;
+	--color-haze: #a3acc7;
+	--color-ice: #9fe3ff;
+}
 
-	--color-background: var(--background);
-	--color-foreground: var(--foreground);
-	--color-muted: var(--muted);
-	--color-muted-foreground: var(--muted-foreground);
-	--color-border: var(--border);
+/* Pages fade into each other where the browser can do it. */
+@view-transition {
+	navigation: auto;
 }
 
 @layer base {
-	*,
-	::after,
-	::before,
-	::backdrop,
-	::file-selector-button {
-		border-color: var(--color-gray-200, currentColor);
-		min-width: 0;
-	}
-	::-webkit-scrollbar {
-		width: 9px;
-		height: 8px;
-	}
-	::-webkit-scrollbar-thumb {
-		border-radius: 10px;
-		background-color: color-mix(in oklab, var(--foreground) 20%, transparent);
-	}
-	::-webkit-scrollbar-thumb:hover {
-		background-color: color-mix(in oklab, var(--foreground) 35%, transparent);
-		cursor: pointer;
-	}
-	::-webkit-scrollbar-track {
-		background-color: color-mix(in oklab, var(--foreground) 10%, transparent);
-	}
 	html {
 		color-scheme: dark;
-		overflow-x: clip;
-		/* reserves space for the scrollbar */
-		scrollbar-gutter: stable;
-		@apply font-sans;
+		scroll-behavior: smooth;
+		font-size: clamp(15px, 1vw, 18px);
+		@apply bg-night font-sans text-frost antialiased;
+	}
+	h1,
+	h2,
+	h3 {
+		@apply font-heading font-extrabold tracking-tight text-balance;
 	}
 	:focus-visible {
-		outline: 2px solid var(--color-brand);
-		outline-offset: 4px;
+		@apply outline-2 outline-offset-4 outline-ice;
 	}
-	* {
-		@apply border-border;
+	::selection {
+		@apply bg-ice text-night;
 	}
-	body {
-		font-feature-settings:
-			"rlig" 1,
-			"calt" 1;
-		@apply overflow-x-clip bg-background font-sans text-foreground antialiased;
-	}
-
-	*::selection {
-		color: black;
-		background-color: white;
-	}
-
-	button:not(:disabled),
-	[role="button"]:not(:disabled) {
-		cursor: pointer;
+	@media (prefers-reduced-motion: reduce) {
+		html {
+			scroll-behavior: auto;
+		}
 	}
 }
 
-/* Rendered text: docs, privacy policy and release notes. */
+@utility page {
+	@apply mx-auto w-full max-w-6xl px-6;
+}
+
+@utility button {
+	@apply inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-medium text-black transition-transform hover:scale-[1.03] active:scale-100;
+}
+
+@utility link {
+	@apply text-ice underline decoration-ice/40 underline-offset-4 hover:decoration-ice;
+}
+
+/* Rendered text: docs and release notes. */
 @utility prose {
-	@apply leading-relaxed text-white/75;
+	@apply leading-relaxed text-haze;
 	& :is(h2, h3) {
-		@apply scroll-mt-24 font-heading font-bold tracking-tight text-foreground;
+		@apply scroll-mt-24 text-frost;
 	}
 	& h2 {
-		@apply mt-12 text-2xl;
+		@apply mt-14 text-2xl;
 	}
 	& h3 {
 		@apply mt-8 text-lg;
@@ -123,21 +80,119 @@
 		@apply list-decimal;
 	}
 	& :is(strong, b, th) {
-		@apply font-semibold text-foreground;
+		@apply font-semibold text-frost;
 	}
 	& a {
-		@apply text-brand underline underline-offset-4;
+		@apply link;
 	}
 	& code {
-		@apply font-mono text-[0.9em] break-words text-foreground;
+		@apply font-mono text-[0.9em] break-words text-frost;
 	}
 	& pre {
-		@apply rounded-xl border bg-muted p-4 whitespace-pre-wrap;
+		@apply rounded-lg border border-line bg-pane p-4 whitespace-pre-wrap;
 	}
 	& table {
 		@apply w-full text-left;
 	}
 	& :is(th, td) {
-		@apply border-b py-2.5 pr-4 align-top;
+		@apply border-b border-line py-2.5 pr-4 align-top;
 	}
+}
+
+/* A faint lit glass panel. */
+@utility surface {
+	@apply rounded-3xl border border-line bg-linear-to-b from-white/6 to-white/2;
+}
+
+/* Rises into place while it scrolls into view. Browsers without scroll timelines
+   show it in place. Never put this on a parent of GlassWindow: it stops the blur.
+   Not the `animation` shorthand: the build would merge the timeline into it, and
+   browsers reject that. */
+@utility reveal {
+	@media (prefers-reduced-motion: no-preference) {
+		animation-name: rise;
+		animation-fill-mode: both;
+		animation-timeline: view();
+		animation-range: entry 0% entry 50%;
+	}
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		translate: 0 var(--rise, 1.5rem);
+	}
+}
+
+.nav-fade {
+	--rise: 0;
+	backdrop-filter: blur(12px);
+	background: linear-gradient(rgb(0 0 0 / 0.85), transparent);
+	mask-image: linear-gradient(black 40%, transparent);
+	animation-name: rise;
+	animation-fill-mode: both;
+	animation-timeline: scroll();
+	animation-range: 0 40px;
+}
+
+/* Light behind the window, in the colors of the runes. */
+.hero-glow {
+	--horizon: 62%;
+	background:
+		radial-gradient(
+			34% 30% at 84% var(--horizon) in oklab,
+			#ff7a1fb3,
+			#ff7a1f40 55%,
+			transparent
+		),
+		radial-gradient(
+			70% 26% at 44% var(--horizon) in oklab,
+			#d8f3ffcc,
+			#9fe3ff8c 35%,
+			#7fd6ff33 70%,
+			transparent
+		),
+		radial-gradient(
+			92% var(--horizon) at 50% var(--horizon) in oklab,
+			#8fa4ff,
+			#5563dd 34%,
+			#2c3596 55%,
+			#141a4d 74%,
+			transparent
+		),
+		linear-gradient(#06070f, #0d1138 29%, #222d7e var(--horizon), var(--color-night));
+	mask-image: linear-gradient(black 65%, transparent 98%);
+}
+.card-glow {
+	background: radial-gradient(
+		85% 95% at 50% 120% in oklab,
+		#c9efff,
+		#5f74e6 40%,
+		#1b2468 66%,
+		transparent
+	);
+}
+:is(.hero-glow, .card-glow)::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: url("../assets/grain.svg");
+	opacity: 0.11;
+}
+
+.footer-glow {
+	background: radial-gradient(70% 85% at 50% 115%, #5f74e673, #1b246859 55%, transparent);
+}
+
+/* As wide as its container, and cut off by the end of the page. */
+.wordmark {
+	--rise: 70%;
+	height: 0.6em;
+	font: 800 17.3cqw / 0.8 var(--font-heading);
+	font-optical-sizing: none;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	background: linear-gradient(rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.05));
+	background-clip: text;
+	color: transparent;
 }

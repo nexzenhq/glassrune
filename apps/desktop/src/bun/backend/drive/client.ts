@@ -207,8 +207,10 @@ export class DriveClient implements DriveApi {
 
 	private async send(url: string, init: RequestInit = {}): Promise<Response> {
 		let isRejected = false;
+		let hasNewToken = false;
 		for (let attempt = 1; ; attempt++) {
 			const token = await this.auth.accessToken({ isRejected });
+			isRejected = false;
 			const response = await fetch(url, {
 				...init,
 				headers: { ...init.headers, Authorization: `Bearer ${token}` },
@@ -217,8 +219,8 @@ export class DriveClient implements DriveApi {
 			if (response?.ok) return response;
 
 			const failure = response ? await describeFailure(response) : OFFLINE;
-			if (response?.status === 401 && !isRejected) {
-				isRejected = true;
+			if (response?.status === 401 && !hasNewToken) {
+				isRejected = hasNewToken = true;
 				continue;
 			}
 			if (failure.kind !== "offline" || attempt === MAX_ATTEMPTS) throw failure;

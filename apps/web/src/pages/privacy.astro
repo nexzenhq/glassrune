@@ -1,6 +1,6 @@
 ---
-import Layout from "~/layouts/Layout.astro";
-import { REPO } from "~/lib/data/siteData";
+import Layout from "@/layouts/Layout.astro";
+import { REPO } from "@/lib/site";
 
 const sections = {
 	notes: "Your notes",
@@ -12,28 +12,28 @@ const sections = {
 ---
 
 <Layout
-	title="Privacy policy"
+	title="Privacy policy - Glassrune"
 	description="What Glassrune stores on your computer, when it goes online and how Google Drive sync uses your Google account."
 >
-	<article class="mx-auto grid max-w-6xl gap-10 px-6 pt-28 pb-24 md:pt-36 lg:grid-cols-[1fr_2fr] lg:gap-16">
+	<article class="page grid gap-10 pt-28 pb-24 md:pt-36 lg:grid-cols-[1fr_2fr] lg:gap-16">
 		<header class="lg:sticky lg:top-28 lg:self-start">
-			<h1 class="font-heading text-5xl font-extrabold tracking-tight">Privacy policy</h1>
-			<p class="mt-3 text-sm text-muted-foreground">
+			<h1 class="text-5xl">Privacy policy</h1>
+			<p class="mt-3 text-sm text-haze">
 				Updated <time datetime="2026-12-27">December 27, 2026</time>
 			</p>
 			<nav
 				aria-label="On this page"
-				class="mt-9 grid gap-3 border-l border-white/15 pl-5 text-sm text-muted-foreground max-lg:hidden"
+				class="mt-9 grid gap-3 border-l border-line pl-5 text-sm text-haze max-lg:hidden"
 			>
 				{Object.entries(sections).map(([id, label]) => (
-					<a href={`#${id}`} class="hover:text-white">
+					<a href={`#${id}`} class="hover:text-frost">
 						{label}
 					</a>
 				))}
 			</nav>
 		</header>
 		<div class="prose max-w-2xl">
-			<p class="!mt-0 text-lg text-foreground">
+			<p class="!mt-0 text-lg text-frost">
 				Your notes stay in your own folders. Glassrune has no server, no account of its
 				own, no analytics and no ads.
 			</p>

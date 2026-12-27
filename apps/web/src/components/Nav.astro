@@ -1,81 +1,39 @@
 ---
-import Logo from "~/components/Logo.astro";
-import { navLinks, REPO } from "~/lib/data/siteData";
-import Icon from "~/components/Icon.astro";
+import GitHubIcon from "@/assets/github.svg";
+import Logo from "@/components/Logo.astro";
+import { REPO } from "@/lib/site";
 
-// Blur radius, solid stop and transparent stop for each layer of the nav fade.
-const layers = [
-	[1, 60, 100],
-	[3, 40, 85],
-	[8, 20, 70],
-	[16, 5, 55],
+const links = [
+	{ label: "Docs", href: "/docs" },
+	{ label: "What's new", href: "/whats-new" },
+	{ label: "Privacy", href: "/privacy" },
 ];
 ---
 
-<header data-nav class="fixed inset-x-0 top-0 z-50">
-	<div
-		class="nav-fade pointer-events-none absolute inset-x-0 top-0 -z-10 h-28"
-		aria-hidden="true"
-	>
-		{layers.map(([radius, solid, gone]) => (
-			<span
-				class="absolute inset-0"
-				style={{
-					backdropFilter: `blur(${radius}px)`,
-					maskImage: `linear-gradient(black ${solid}%, transparent ${gone}%)`,
-				}}
-			></span>
-		))}
-	</div>
-	<nav aria-label="Main" class="mx-auto flex h-16 max-w-6xl items-center gap-10 px-6">
-		<a href="/" aria-label="Glassrune home" class="text-[17px]">
+<header class="fixed inset-x-0 top-0 z-50">
+	<div class="nav-fade absolute inset-x-0 top-0 -z-10 h-24" aria-hidden="true"></div>
+	<nav aria-label="Main" class="page flex h-16 items-center gap-10 text-sm">
+		<a href="/" class="flex items-center gap-2 text-[17px] font-bold tracking-tight">
 			<Logo />
+			Glassrune
 		</a>
-		<ul class="flex items-center gap-8 text-sm text-white/80 max-md:hidden">
-			{navLinks.map((link) => (
+		<ul class="flex items-center gap-8 text-haze max-md:hidden">
+			{links.map(({ label, href }) => (
 				<li>
-					<a href={link.href} class="transition-colors hover:text-white">
-						{link.label}
+					<a href={href} class="py-2 transition-colors hover:text-frost">
+						{label}
 					</a>
 				</li>
 			))}
 		</ul>
-		<div class="ml-auto flex items-center gap-2">
-			<a
-				href={REPO}
-				target="_blank"
-				rel="noreferrer"
-				class="flex h-9 items-center gap-2 rounded-full px-3 text-sm font-medium transition-colors hover:bg-white/10 max-sm:hidden"
-			>
-				<Icon name="github" className="size-4" />
-				GitHub
+		<div class="ml-auto flex items-center gap-4">
+			<a href={REPO} class="flex items-center gap-2 py-2 font-medium hover:text-ice">
+				<GitHubIcon class="size-4" />
+				<span class="max-sm:sr-only">GitHub</span>
 			</a>
-			<a
-				href={REPO}
-				target="_blank"
-				rel="noreferrer"
-				aria-label="Glassrune on GitHub"
-				class="grid size-9 place-items-center rounded-full transition-colors hover:bg-white/10 sm:hidden"
-			>
-				<Icon name="github" className="size-[18px]" />
-			</a>
-			<a
-				href="/#download"
-				class="flex h-9 items-center rounded-full bg-white px-4 text-sm font-medium text-black transition-transform hover:scale-[1.03] active:scale-100"
-			>
+			<a href="/#download" class="button h-9 px-4">
 				Download
 			</a>
 		</div>
 	</nav>
 </header>
-
-<script>
-	const handleScroll = () => {
-		const progress = Math.min(1, Math.max(0, scrollY / 40));
-		document
-			.querySelector<HTMLElement>("[data-nav]")
-			?.style.setProperty("--nav-opacity", String(progress));
-	};
-	addEventListener("scroll", handleScroll, { passive: true });
-	document.addEventListener("astro:page-load", handleScroll);
-</script>

@@ -1,0 +1,67 @@
+---
+import Logo from "@/components/Logo.astro";
+import { downloads } from "@/lib/releases";
+
+const QUARANTINE = "xattr -dr com.apple.quarantine /Applications/Glassrune*.app";
+---
+
+<section id="download" class="page scroll-mt-24 py-32" aria-labelledby="download-title">
+	<div class="relative isolate overflow-hidden surface bg-black px-6 py-14 text-center reveal md:py-24">
+		<div class="card-glow absolute inset-0 -z-10" aria-hidden="true"></div>
+		<Logo class="mx-auto h-14" />
+		<h2 id="download-title" class="mt-5 text-4xl sm:text-5xl">
+			Download Glassrune
+		</h2>
+		<p class="mx-auto mt-3 max-w-md text-balance text-white/85">
+			Free and open source. Glassrune finds new versions by itself and installs them when
+			you say so.
+		</p>
+		<ul class="mx-auto my-8 grid max-w-xl gap-2.5 text-left">
+			{downloads.map(({ channel, about, mac, win }) => (
+				<li class="flex flex-wrap items-center gap-2 surface bg-black/40 p-4 pl-6">
+					<div class="mr-auto">
+						<h3 class="text-lg">{channel}</h3>
+						<p class="text-sm text-white/75">{about}</p>
+					</div>
+					<a href={mac} class="button">
+						macOS
+						<span class="sr-only">, {channel}</span>
+					</a>
+					<a href={win} class="button">
+						Windows
+						<span class="sr-only">, {channel}</span>
+					</a>
+				</li>
+			))}
+		</ul>
+		<p class="mx-auto max-w-md text-sm text-balance text-white/85">
+			macOS 14 or newer on Apple silicon. Windows 10 or newer, 64-bit. The blur on Windows
+			needs Windows 11 22H2.
+		</p>
+	</div>
+
+	<div class="mt-16 grid gap-x-16 gap-y-10 md:grid-cols-2">
+		<div class="prose min-w-0">
+			<h3 class="!mt-0">First launch on macOS</h3>
+			<p>
+				Glassrune is not signed by Apple yet, so macOS stops it once. Drag it into
+				Applications, open it and click <b>Done</b>. Then go to{" "}
+				<b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>.
+			</p>
+			<p>Or remove the block in a terminal:</p>
+			<pre tabindex="0"><code>{QUARANTINE}</code></pre>
+		</div>
+		<div class="prose min-w-0">
+			<h3 class="!mt-0">First launch on Windows</h3>
+			<p>
+				Extract the whole <code>.zip</code>, then run the setup file inside. The app is
+				not signed yet, so if you see <b>Windows protected your PC</b>, click{" "}
+				<b>More info → Run anyway</b>.
+			</p>
+			<p>
+				Smart App Control blocks unsigned apps without that choice. Glassrune won't run
+				while it is on.
+			</p>
+		</div>
+	</div>
+</section>

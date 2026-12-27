@@ -19,7 +19,7 @@ License v3.0:
   - updates.ts and update-recovery.ts in apps/desktop/src/bun/backend
   - apps/web/src/lib/releases.ts
 
-The website in apps/web is built on the Wappy site by Nexzen
+The look of the website in apps/web is adapted from the Wappy site by Nexzen
 (https://github.com/nexzenhq/wappy), also licensed under the GNU General Public
 License v3.0.
 

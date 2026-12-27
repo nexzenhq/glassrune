@@ -129,13 +129,10 @@ export class LocalFiles {
 
 	/** `a/note.md` -> `a/note (Drive conflict 2026-12-27 14.30.05).md` */
 	conflictPath(path: string, now: Date) {
-		const pad = (value: number) => String(value).padStart(2, "0");
-		const day = [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join(
-			"-",
-		);
-		const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map(pad).join(".");
+		// Swedish dates are written 2026-12-27 14:30:05.
+		const time = now.toLocaleString("sv").replaceAll(":", ".");
 		for (let n = 1; ; n++) {
-			const label = `Drive conflict ${day} ${time}${n === 1 ? "" : ` ${n}`}`;
+			const label = `Drive conflict ${time}${n === 1 ? "" : ` ${n}`}`;
 			const candidate = withLabel(path, label);
 			if (!existsSync(this.absolute(candidate))) return candidate;
 		}

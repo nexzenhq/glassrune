@@ -1,22 +1,16 @@
 // Google Drive sync for the whole app: the account, which workspaces sync, and
 // when a pass runs.
 
-import {
-	existsSync,
-	mkdirSync,
-	readFileSync,
-	renameSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import type { DriveFolder, DriveLink, DriveState } from "../../../shared/rpc";
+import { writeFile } from "../fs-ops";
 import type { GoogleAuth } from "./auth";
 import type { DriveClient } from "./client";
 import { DriveError } from "./errors";
 import { LocalFiles, md5Of } from "./local-files";
-import { syncOnce, type SyncOptions } from "./sync";
+import { baseSchema, syncOnce, type SyncOptions } from "./sync";
 
 /** How often to look for changes made on other devices. */
 const POLL_MS = 30_000;
@@ -30,18 +24,6 @@ const configSchema = z.object({
 	),
 });
 type SavedLink = z.infer<typeof configSchema>["links"][number];
-
-const baseSchema = z.record(
-	z.string(),
-	z.object({
-		path: z.string(),
-		id: z.string(),
-		parentId: z.string().nullable(),
-		md5: z.string(),
-		mtimeMs: z.number(),
-		size: z.number(),
-	}),
-);
 
 export interface DriveServiceOptions extends Pick<
 	SyncOptions,
@@ -203,6 +185,7 @@ export class DriveService {
 			if (!existsSync(root)) throw new DriveError("folder", "This folder is missing.");
 			// Unreadable means unknown, and starting over only ever adds files.
 			const base = this.load(baseName(root), baseSchema) ?? {};
+			const before = JSON.stringify(base);
 			try {
 				const { trash, updateEditors } = this.options;
 				const { conflicts, problems } = await syncOnce({
@@ -221,7 +204,7 @@ export class DriveService {
 					conflicts: [...this.statusOf(root).conflicts, ...conflicts],
 				});
 			} finally {
-				this.save(baseName(root), base);
+				if (JSON.stringify(base) !== before) this.save(baseName(root), base);
 			}
 		} catch (error) {
 			if (!signal.aborted) {
@@ -288,9 +271,7 @@ export class DriveService {
 
 	private save(name: string, value: unknown) {
 		mkdirSync(this.options.dir, { recursive: true });
-		const temp = `${this.file(name)}.tmp`;
-		writeFileSync(temp, JSON.stringify(value));
-		renameSync(temp, this.file(name));
+		writeFile(this.file(name), JSON.stringify(value));
 	}
 
 	private saveConfig(config: z.infer<typeof configSchema>) {

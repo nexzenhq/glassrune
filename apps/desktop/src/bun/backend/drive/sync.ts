@@ -8,6 +8,7 @@
 // Drive's file list can lag behind, so a file is looked up by id before anything
 // is done about a difference. Taking the list's word could delete a new note.
 
+import { z } from "zod";
 import type { DriveApi, RemoteFile } from "./client";
 import { DriveError } from "./errors";
 import {
@@ -23,15 +24,16 @@ const PARALLEL = 4;
 
 /** What both sides last agreed on. `mtimeMs` and `size` belong to the local file
  *  and are 0 when it was not hashed yet. */
-export interface BaseEntry {
-	path: string;
-	id: string;
-	parentId: string | null;
-	md5: string;
-	mtimeMs: number;
-	size: number;
-}
-export type Base = Record<string, BaseEntry>;
+const baseEntrySchema = z.object({
+	path: z.string(),
+	id: z.string(),
+	parentId: z.string().nullable(),
+	md5: z.string(),
+	mtimeMs: z.number(),
+	size: z.number(),
+});
+export const baseSchema = z.record(z.string(), baseEntrySchema);
+export type Base = z.infer<typeof baseSchema>;
 
 export interface SyncOptions {
 	api: DriveApi;
@@ -67,7 +69,7 @@ export async function syncOnce(options: SyncOptions): Promise<SyncResult> {
 	const { api, rootId, files, base, signal, now = () => new Date() } = options;
 	const result: SyncResult = { conflicts: [], problems: [] };
 
-	const root = await api.get(rootId);
+	const [root, listed] = await Promise.all([api.get(rootId), api.list(rootId)]);
 	if (!root || root.trashed)
 		throw new DriveError("folder", "The folder in Google Drive was deleted.");
 
@@ -80,7 +82,7 @@ export async function syncOnce(options: SyncOptions): Promise<SyncResult> {
 			"Every synced file is missing from this folder, so nothing was changed in Google Drive.",
 		);
 
-	const { remote, folders, duplicates } = buildTree(rootId, await api.list(rootId));
+	const { remote, folders, duplicates } = buildTree(rootId, listed);
 
 	const keyById = new Map([...remote].map(([key, { file }]) => [file.id, key]));
 
@@ -153,7 +155,7 @@ export async function syncOnce(options: SyncOptions): Promise<SyncResult> {
 	 *  "unclear" when the list is behind; the next pass sees more. */
 	const lookUp = async (
 		listed: RemoteEntry | undefined,
-		known: BaseEntry | undefined,
+		known: Base[string] | undefined,
 	) => {
 		const id = listed?.file.id ?? known?.id;
 		if (!id) return null;
