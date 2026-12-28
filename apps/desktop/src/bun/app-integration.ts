@@ -1,6 +1,5 @@
-// App-level macOS integrations (dock menu, Finder drops, font families, live
-// sites), backed by native/macos/app_integration.m and site_views.m in the same dylib as
-// window-effects.ts.
+// App-level native integrations (macOS dock menu, Finder drops, font families,
+// and live sites on macOS via libglassrune.dylib and Windows via glassrune.dll).
 
 import { CString, dlopen, FFIType, JSCallback, type Pointer } from "bun:ffi";
 import { existsSync } from "node:fs";
@@ -132,9 +131,167 @@ export function installDropHandler(
 	return native.glassrune_install_drop_handler(ptr, dropCallback);
 }
 
+const winSymbols = {
+	glassrune_free: { args: [FFIType.ptr], returns: FFIType.void },
+	glassrune_install_site_views: {
+		args: [FFIType.ptr, FFIType.function, FFIType.function],
+		returns: FFIType.bool,
+	},
+	glassrune_site_views_sync: {
+		args: [FFIType.ptr, FFIType.cstring],
+		returns: FFIType.void,
+	},
+	glassrune_site_views_reload: {
+		args: [FFIType.ptr, FFIType.cstring],
+		returns: FFIType.void,
+	},
+	glassrune_site_views_toggle_video: {
+		args: [FFIType.ptr, FFIType.cstring],
+		returns: FFIType.void,
+	},
+	glassrune_site_views_snapshot: {
+		args: [FFIType.ptr, FFIType.cstring, FFIType.i32, FFIType.u64],
+		returns: FFIType.void,
+	},
+	glassrune_site_views_close: { args: [FFIType.ptr], returns: FFIType.void },
+} as const;
+
+type WinLib = ReturnType<typeof dlopen<typeof winSymbols>>["symbols"];
+let winLib: WinLib | null | undefined;
+
+function loadWin(): WinLib | null {
+	if (winLib !== undefined) return winLib;
+	if (process.platform !== "win32") {
+		winLib = null;
+		return winLib;
+	}
+	const path = resolve(PATHS.RESOURCES_FOLDER, "app/native/glassrune.dll");
+	if (!existsSync(path)) {
+		console.warn(`app-integration: ${path} not found; Windows live sites disabled`);
+		winLib = null;
+		return winLib;
+	}
+	winLib = dlopen(path, winSymbols).symbols;
+	return winLib;
+}
+
+function takeWinString(native: WinLib, ptr: Pointer | null): string | null {
+	if (!ptr) return null;
+	try {
+		return new CString(ptr).toString();
+	} finally {
+		native.glassrune_free(ptr);
+	}
+}
+
+export function hasWindowsSiteViews(): boolean {
+	return loadWin() !== null;
+}
+
+// Persistent Windows FFI callbacks and routing tables.
+let winEventCallback: JSCallback | null = null;
+let winSnapshotCallback: JSCallback | null = null;
+const winSiteEventHandlers = new Map<number, (event: unknown) => void>();
+const winPendingSnapshots = new Map<
+	bigint,
+	{ hwnd: number; resolve: (value: string | null) => void }
+>();
+let nextSnapshotSeq = 1n;
+
 /** Let the page of `win` show live sites behind its boards (lib/site-views.ts). */
-export function installSiteViews(win: BrowserWindow): boolean {
+export function installSiteViews(
+	win: BrowserWindow,
+	onEvent?: (event: unknown) => void,
+): boolean {
+	if (!win.ptr) return false;
+	if (process.platform === "win32") {
+		const native = loadWin();
+		if (!native) return false;
+		if (onEvent) winSiteEventHandlers.set(Number(win.ptr), onEvent);
+		winEventCallback ??= new JSCallback(
+			(hwndPtr: Pointer, jsonPtr: Pointer) => {
+				const raw = takeWinString(native, jsonPtr);
+				if (!raw) return;
+				try {
+					const parsed: unknown = JSON.parse(raw);
+					winSiteEventHandlers.get(Number(hwndPtr))?.(parsed);
+				} catch (error) {
+					console.error("app-integration: bad site event payload", error);
+				}
+			},
+			{ args: [FFIType.ptr, FFIType.ptr], returns: FFIType.void, threadsafe: true },
+		);
+		winSnapshotCallback ??= new JSCallback(
+			(reqId: bigint, dataUrlPtr: Pointer | null) => {
+				const pending = winPendingSnapshots.get(reqId);
+				winPendingSnapshots.delete(reqId);
+				const dataUrl = takeWinString(native, dataUrlPtr);
+				pending?.resolve(dataUrl);
+			},
+			{ args: [FFIType.u64, FFIType.ptr], returns: FFIType.void, threadsafe: true },
+		);
+		return native.glassrune_install_site_views(
+			win.ptr,
+			winEventCallback,
+			winSnapshotCallback,
+		);
+	}
 	const native = load();
-	if (!native || !win.ptr) return false;
+	if (!native) return false;
 	return native.glassrune_install_site_views(win.ptr);
+}
+
+export function syncSiteViews(win: BrowserWindow, json: string): void {
+	const native = loadWin();
+	if (!native || !win.ptr) return;
+	native.glassrune_site_views_sync(win.ptr, cstr(json));
+}
+
+export function reloadSiteView(win: BrowserWindow, id: string): void {
+	const native = loadWin();
+	if (!native || !win.ptr) return;
+	native.glassrune_site_views_reload(win.ptr, cstr(id));
+}
+
+export function toggleSiteVideo(win: BrowserWindow, id: string): void {
+	const native = loadWin();
+	if (!native || !win.ptr) return;
+	native.glassrune_site_views_toggle_video(win.ptr, cstr(id));
+}
+
+export function snapshotSiteView(
+	win: BrowserWindow,
+	id: string,
+	width: number,
+): Promise<string | null> {
+	const native = loadWin();
+	if (!native || !win.ptr) return Promise.resolve(null);
+	const hwnd = Number(win.ptr);
+	const reqId = nextSnapshotSeq++;
+	return new Promise((resolve) => {
+		const timer = setTimeout(() => {
+			if (winPendingSnapshots.delete(reqId)) resolve(null);
+		}, 5_000);
+		winPendingSnapshots.set(reqId, {
+			hwnd,
+			resolve: (value) => {
+				clearTimeout(timer);
+				resolve(value);
+			},
+		});
+		native.glassrune_site_views_snapshot(win.ptr!, cstr(id), Math.round(width), reqId);
+	});
+}
+
+export function closeSiteViews(win: BrowserWindow): void {
+	const native = loadWin();
+	if (!win.ptr) return;
+	const hwnd = Number(win.ptr);
+	winSiteEventHandlers.delete(hwnd);
+	for (const [reqId, pending] of winPendingSnapshots) {
+		if (pending.hwnd !== hwnd) continue;
+		winPendingSnapshots.delete(reqId);
+		pending.resolve(null);
+	}
+	native?.glassrune_site_views_close(win.ptr);
 }

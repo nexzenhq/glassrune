@@ -1,4 +1,6 @@
-/** Direct bridge to native/macos/site_views.m for live sites behind the page. */
+/** Bridge to native live sites behind the page (macOS WKWebView, Windows WebView2). */
+
+import { invoke, listen, sendMessage } from "./native";
 
 export interface SiteView {
 	id: string;
@@ -50,20 +52,27 @@ declare global {
 	}
 }
 
-const getHandler = () =>
+const getMacHandler = () =>
 	typeof window === "undefined"
 		? undefined
 		: window.webkit?.messageHandlers?.glassruneSites;
 
-export const hasSiteViews = () => getHandler() !== undefined;
-const send = async (request: SiteRequest) => getHandler()?.postMessage(request);
-const fire = (request: SiteRequest) =>
-	void send(request).catch((cause) =>
-		console.error("A live site request failed.", cause),
-	);
+const hasWindowsBridge = () =>
+	typeof location !== "undefined" &&
+	new URLSearchParams(location.search).has("siteViews");
 
-export const syncSites = (sync: Omit<Extract<SiteRequest, { type: "sync" }>, "type">) =>
-	fire({ type: "sync", ...sync });
+export const hasSiteViews = () => getMacHandler() !== undefined || hasWindowsBridge();
+
+const fireMac = (request: SiteRequest) =>
+	void getMacHandler()
+		?.postMessage(request)
+		.catch((cause) => console.error("A live site request failed.", cause));
+
+export const syncSites = (sync: Omit<Extract<SiteRequest, { type: "sync" }>, "type">) => {
+	if (getMacHandler()) fireMac({ type: "sync", ...sync });
+	else if (hasWindowsBridge())
+		sendMessage("site_views_sync", { json: JSON.stringify(sync) });
+};
 
 export const closeSites = () =>
 	syncSites({
@@ -73,13 +82,33 @@ export const closeSites = () =>
 		covered: [],
 	});
 
-export const reloadSite = (id: string) => fire({ type: "reload", id });
-export const toggleVideo = (id: string) => fire({ type: "toggle-video", id });
-export const takeDroppedImages = (on: boolean) => fire({ type: "take-images", on });
+export const reloadSite = (id: string) => {
+	if (getMacHandler()) fireMac({ type: "reload", id });
+	else if (hasWindowsBridge()) sendMessage("site_views_reload", { id });
+};
+
+export const toggleVideo = (id: string) => {
+	if (getMacHandler()) fireMac({ type: "toggle-video", id });
+	else if (hasWindowsBridge()) sendMessage("site_views_toggle_video", { id });
+};
+
+export const takeDroppedImages = (on: boolean) => {
+	if (getMacHandler()) fireMac({ type: "take-images", on });
+};
 
 export const snapshotSite = async (id: string, width: number) => {
-	const result = await send({ type: "snapshot", id, width });
-	return typeof result === "string" ? result : null;
+	const mac = getMacHandler();
+	if (mac) {
+		const result = await mac.postMessage({ type: "snapshot", id, width });
+		return typeof result === "string" ? result : null;
+	}
+	if (!hasWindowsBridge()) return null;
+	try {
+		const result = await invoke("site_views_snapshot", { id, width });
+		return typeof result === "string" ? result : null;
+	} catch {
+		return null;
+	}
 };
 
 const parseEvent = (detail: unknown): SiteEvent | null => {
@@ -99,5 +128,20 @@ export const listenToSites = (listener: (event: SiteEvent) => void) => {
 		if (parsed) listener(parsed);
 	};
 	window.addEventListener("glassrune-site", handle);
-	return () => window.removeEventListener("glassrune-site", handle);
+	let unlistenRpc: (() => void) | undefined;
+	let disposed = false;
+	if (hasWindowsBridge()) {
+		void listen<unknown>("site_views:event", ({ payload }) => {
+			const parsed = parseEvent(payload);
+			if (parsed) listener(parsed);
+		}).then((stop) => {
+			if (disposed) stop();
+			else unlistenRpc = stop;
+		});
+	}
+	return () => {
+		disposed = true;
+		window.removeEventListener("glassrune-site", handle);
+		unlistenRpc?.();
+	};
 };

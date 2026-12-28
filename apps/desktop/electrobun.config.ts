@@ -59,7 +59,12 @@ export default {
 						// The `glassrune` shell launcher (Writer's writer_cli.rs).
 						"cli/glassrune": "cli/glassrune",
 					}
-				: {}),
+				: process.platform === "win32"
+					? {
+							// Native live site views (DirectComposition + WebView2), built by preBuild.
+							"native/out/glassrune.dll": "native/glassrune.dll",
+						}
+					: {}),
 		},
 		// Ignore Vite output in watch mode — HMR handles view rebuilds separately
 		watchIgnore: ["dist/**", "native/out/**"],

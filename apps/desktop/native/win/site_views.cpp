@@ -1,0 +1,1596 @@
+// Live sites on a canvas board for Windows: WebView2 composition views hosted
+// behind Electrobun's transparent main WebView2 via a non-topmost DirectComposition
+// target (CreateTargetForHwnd(hwnd, FALSE)) so Excalidraw strokes draw on top.
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+
+#include <windows.h>
+#include <windowsx.h>
+#include <dcomp.h>
+#include <objbase.h>
+#include <shellapi.h>
+#include <shlobj.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "webview2_min.h"
+
+namespace {
+
+constexpr UINT WM_GLASSRUNE_TASK = WM_APP + 0x521;
+constexpr UINT_PTR kTimerBase = 0x47520000;
+constexpr double kMinScrollbarScale = 0.75;
+
+// Strings passed to callbacks are heap-allocated via _strdup and freed by Bun with glassrune_free.
+using EventCallback = void (*)(void *hwndPtr, char *json);
+using SnapshotCallback = void (*)(uint64_t requestId, char *dataUrl);
+
+const wchar_t *const kPostScript =
+    L"addEventListener('message',({data})=>{const m=data?.['twttr.embed'];"
+    L"if(m?.method==='twttr.private.resize')"
+    L"chrome.webview.postMessage(JSON.stringify({type:'height',height:Number(m.params?.[0]?.height)||0}))})";
+
+const wchar_t *const kVideoScript =
+    L"for(const e of['play','pause','ended'])"
+    L"addEventListener(e,({target})=>{if(target instanceof HTMLMediaElement)"
+    L"chrome.webview.postMessage(JSON.stringify({type:'playing',playing:e==='play'}))},true)";
+
+const wchar_t *const kToggleVideo =
+    L"(()=>{const p=document.getElementById('movie_player');if(!p?.playVideo)return;"
+    L"[1,3].includes(p.getPlayerState())?p.pauseVideo():p.playVideo()})()";
+
+// -- COM helpers --
+
+template <typename T>
+class ComPtr {
+ public:
+  ComPtr() = default;
+  ~ComPtr() { reset(); }
+  ComPtr(const ComPtr &other) : ptr_(other.ptr_) {
+    if (ptr_) ptr_->AddRef();
+  }
+  ComPtr &operator=(const ComPtr &other) {
+    if (this != &other) {
+      reset();
+      ptr_ = other.ptr_;
+      if (ptr_) ptr_->AddRef();
+    }
+    return *this;
+  }
+  ComPtr(ComPtr &&other) noexcept : ptr_(other.ptr_) { other.ptr_ = nullptr; }
+  ComPtr &operator=(ComPtr &&other) noexcept {
+    if (this != &other) {
+      reset();
+      ptr_ = other.ptr_;
+      other.ptr_ = nullptr;
+    }
+    return *this;
+  }
+  void reset() {
+    if (ptr_) {
+      ptr_->Release();
+      ptr_ = nullptr;
+    }
+  }
+  T *get() const { return ptr_; }
+  T *operator->() const { return ptr_; }
+  explicit operator bool() const { return ptr_ != nullptr; }
+  T **put() {
+    reset();
+    return &ptr_;
+  }
+  void **put_void() {
+    reset();
+    return reinterpret_cast<void **>(&ptr_);
+  }
+
+ private:
+  T *ptr_ = nullptr;
+};
+
+template <typename Iface, typename A, typename Fn>
+class ComHandler1 final : public Iface {
+ public:
+  explicit ComHandler1(Fn fn) : fn_(std::move(fn)) {}
+  HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **ppv) override {
+    if (!ppv) return E_POINTER;
+    if (riid == __uuidof(IUnknown) || riid == __uuidof(Iface)) {
+      *ppv = static_cast<Iface *>(this);
+      AddRef();
+      return S_OK;
+    }
+    *ppv = nullptr;
+    return E_NOINTERFACE;
+  }
+  ULONG STDMETHODCALLTYPE AddRef() override { return ++refs_; }
+  ULONG STDMETHODCALLTYPE Release() override {
+    ULONG n = --refs_;
+    if (n == 0) delete this;
+    return n;
+  }
+  HRESULT STDMETHODCALLTYPE Invoke(A a) override { return fn_(a); }
+
+ private:
+  std::atomic<ULONG> refs_{1};
+  Fn fn_;
+};
+
+template <typename Iface, typename A, typename B, typename Fn>
+class ComHandler2 final : public Iface {
+ public:
+  explicit ComHandler2(Fn fn) : fn_(std::move(fn)) {}
+  HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **ppv) override {
+    if (!ppv) return E_POINTER;
+    if (riid == __uuidof(IUnknown) || riid == __uuidof(Iface)) {
+      *ppv = static_cast<Iface *>(this);
+      AddRef();
+      return S_OK;
+    }
+    *ppv = nullptr;
+    return E_NOINTERFACE;
+  }
+  ULONG STDMETHODCALLTYPE AddRef() override { return ++refs_; }
+  ULONG STDMETHODCALLTYPE Release() override {
+    ULONG n = --refs_;
+    if (n == 0) delete this;
+    return n;
+  }
+  HRESULT STDMETHODCALLTYPE Invoke(A a, B b) override { return fn_(a, b); }
+
+ private:
+  std::atomic<ULONG> refs_{1};
+  Fn fn_;
+};
+
+template <typename Iface, typename A, typename Fn>
+ComPtr<Iface> makeHandler1(Fn fn) {
+  ComPtr<Iface> out;
+  *out.put() = new ComHandler1<Iface, A, Fn>(std::move(fn));
+  return out;
+}
+
+template <typename Iface, typename A, typename B, typename Fn>
+ComPtr<Iface> makeHandler2(Fn fn) {
+  ComPtr<Iface> out;
+  *out.put() = new ComHandler2<Iface, A, B, Fn>(std::move(fn));
+  return out;
+}
+
+// -- UTF-8 / JSON / Base64 helpers --
+
+std::wstring toWide(const std::string &s) {
+  if (s.empty()) return {};
+  int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+  if (n <= 0) return {};
+  std::wstring out(static_cast<size_t>(n), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), n);
+  return out;
+}
+
+std::string toUtf8(const wchar_t *ws) {
+  if (!ws || !*ws) return {};
+  int n = WideCharToMultiByte(CP_UTF8, 0, ws, -1, nullptr, 0, nullptr, nullptr);
+  if (n <= 1) return {};
+  std::string out(static_cast<size_t>(n - 1), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, ws, -1, out.data(), n - 1, nullptr, nullptr);
+  return out;
+}
+
+std::string jsonEscape(const std::string &s) {
+  std::string out = "\"";
+  for (unsigned char c : s) {
+    switch (c) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\b': out += "\\b"; break;
+      case '\f': out += "\\f"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (c < 0x20) {
+          char buf[8];
+          snprintf(buf, sizeof(buf), "\\u%04x", c);
+          out += buf;
+        } else {
+          out.push_back(static_cast<char>(c));
+        }
+    }
+  }
+  out.push_back('"');
+  return out;
+}
+
+std::string base64Encode(const uint8_t *data, size_t len) {
+  static constexpr char kTable[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  out.reserve(((len + 2) / 3) * 4);
+  for (size_t i = 0; i < len; i += 3) {
+    uint32_t v = static_cast<uint32_t>(data[i]) << 16;
+    if (i + 1 < len) v |= static_cast<uint32_t>(data[i + 1]) << 8;
+    if (i + 2 < len) v |= static_cast<uint32_t>(data[i + 2]);
+    out.push_back(kTable[(v >> 18) & 63]);
+    out.push_back(kTable[(v >> 12) & 63]);
+    out.push_back(i + 1 < len ? kTable[(v >> 6) & 63] : '=');
+    out.push_back(i + 2 < len ? kTable[v & 63] : '=');
+  }
+  return out;
+}
+
+bool isWebUrl(const std::wstring &url) {
+  if (url.size() >= 7 && _wcsnicmp(url.c_str(), L"http://", 7) == 0) return true;
+  if (url.size() >= 8 && _wcsnicmp(url.c_str(), L"https://", 8) == 0) return true;
+  return false;
+}
+
+std::wstring urlHost(const std::wstring &url) {
+  size_t pos = url.find(L"://");
+  if (pos == std::wstring::npos) return {};
+  pos += 3;
+  size_t end = url.find_first_of(L"/:?#", pos);
+  std::wstring host = url.substr(pos, end == std::wstring::npos ? std::wstring::npos : end - pos);
+  std::transform(host.begin(), host.end(), host.begin(), ::towlower);
+  return host;
+}
+
+// -- Minimal JSON parser for sync payloads --
+
+struct JsonVal {
+  enum Type { Null, Bool, Num, Str, Arr, Obj } type = Null;
+  bool b = false;
+  double num = 0;
+  std::string str;
+  std::vector<JsonVal> arr;
+  std::unordered_map<std::string, JsonVal> obj;
+
+  const JsonVal *get(const char *k) const {
+    if (type != Obj) return nullptr;
+    auto it = obj.find(k);
+    return it == obj.end() ? nullptr : &it->second;
+  }
+  double asNum(double fallback = 0) const { return type == Num ? num : fallback; }
+  std::string asStr() const { return type == Str ? str : std::string(); }
+};
+
+class JsonParser {
+ public:
+  explicit JsonParser(const char *s) : p_(s) {}
+  bool parse(JsonVal &out) {
+    skip();
+    return value(out);
+  }
+
+ private:
+  const char *p_;
+  void skip() {
+    while (*p_ == ' ' || *p_ == '\t' || *p_ == '\r' || *p_ == '\n') ++p_;
+  }
+  bool value(JsonVal &out) {
+    skip();
+    if (*p_ == '{') return object(out);
+    if (*p_ == '[') return array(out);
+    if (*p_ == '"') {
+      out.type = JsonVal::Str;
+      return string(out.str);
+    }
+    if (strncmp(p_, "true", 4) == 0) {
+      p_ += 4;
+      out.type = JsonVal::Bool;
+      out.b = true;
+      return true;
+    }
+    if (strncmp(p_, "false", 5) == 0) {
+      p_ += 5;
+      out.type = JsonVal::Bool;
+      out.b = false;
+      return true;
+    }
+    if (strncmp(p_, "null", 4) == 0) {
+      p_ += 4;
+      out.type = JsonVal::Null;
+      return true;
+    }
+    char *end = nullptr;
+    double n = strtod(p_, &end);
+    if (end == p_) return false;
+    p_ = end;
+    out.type = JsonVal::Num;
+    out.num = n;
+    return true;
+  }
+  static void appendUtf8(std::string &out, uint32_t cp) {
+    if (cp < 0x80) {
+      out.push_back(static_cast<char>(cp));
+    } else if (cp < 0x800) {
+      out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+      out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp < 0x10000) {
+      out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+      out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+      out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else {
+      out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+      out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+      out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+      out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    }
+  }
+  bool parseHex4(uint32_t &v) {
+    v = 0;
+    for (int i = 0; i < 4; ++i) {
+      char c = p_[i];
+      v <<= 4;
+      if (c >= '0' && c <= '9') v |= static_cast<uint32_t>(c - '0');
+      else if (c >= 'a' && c <= 'f') v |= static_cast<uint32_t>(c - 'a' + 10);
+      else if (c >= 'A' && c <= 'F') v |= static_cast<uint32_t>(c - 'A' + 10);
+      else return false;
+    }
+    p_ += 4;
+    return true;
+  }
+  bool string(std::string &out) {
+    if (*p_ != '"') return false;
+    ++p_;
+    out.clear();
+    while (*p_ && *p_ != '"') {
+      if (*p_ == '\\') {
+        ++p_;
+        switch (*p_++) {
+          case '"': out.push_back('"'); break;
+          case '\\': out.push_back('\\'); break;
+          case '/': out.push_back('/'); break;
+          case 'b': out.push_back('\b'); break;
+          case 'f': out.push_back('\f'); break;
+          case 'n': out.push_back('\n'); break;
+          case 'r': out.push_back('\r'); break;
+          case 't': out.push_back('\t'); break;
+          case 'u': {
+            uint32_t cp = 0;
+            if (!parseHex4(cp)) return false;
+            if (cp >= 0xD800 && cp <= 0xDBFF && p_[0] == '\\' && p_[1] == 'u') {
+              p_ += 2;
+              uint32_t lo = 0;
+              if (!parseHex4(lo)) return false;
+              cp = 0x10000 + (((cp - 0xD800) << 10) | (lo - 0xDC00));
+            }
+            appendUtf8(out, cp);
+            break;
+          }
+          default: return false;
+        }
+      } else {
+        out.push_back(*p_++);
+      }
+    }
+    if (*p_ != '"') return false;
+    ++p_;
+    return true;
+  }
+  bool array(JsonVal &out) {
+    ++p_;
+    out.type = JsonVal::Arr;
+    skip();
+    if (*p_ == ']') {
+      ++p_;
+      return true;
+    }
+    while (*p_) {
+      JsonVal elem;
+      if (!value(elem)) return false;
+      out.arr.push_back(std::move(elem));
+      skip();
+      if (*p_ == ',') {
+        ++p_;
+        continue;
+      }
+      if (*p_ == ']') {
+        ++p_;
+        return true;
+      }
+      return false;
+    }
+    return false;
+  }
+  bool object(JsonVal &out) {
+    ++p_;
+    out.type = JsonVal::Obj;
+    skip();
+    if (*p_ == '}') {
+      ++p_;
+      return true;
+    }
+    while (*p_) {
+      skip();
+      std::string key;
+      if (!string(key)) return false;
+      skip();
+      if (*p_ != ':') return false;
+      ++p_;
+      JsonVal val;
+      if (!value(val)) return false;
+      out.obj.emplace(std::move(key), std::move(val));
+      skip();
+      if (*p_ == ',') {
+        ++p_;
+        continue;
+      }
+      if (*p_ == '}') {
+        ++p_;
+        return true;
+      }
+      return false;
+    }
+    return false;
+  }
+};
+
+// -- Data structures --
+
+struct RectD {
+  double x = 0, y = 0, width = 0, height = 0;
+};
+
+struct SiteSpec {
+  std::string id;
+  std::string url;
+  std::string referrer;
+  RectD rect;
+  double scale = 1.0;
+  double radius = 0;
+};
+
+struct WindowSites;
+
+struct Site {
+  std::string id;
+  std::string address;
+  std::wstring urlW;
+  std::wstring referrerW;
+  WindowSites *owner = nullptr;
+  UINT_PTR timerId = 0;
+
+  ComPtr<IDCompositionVisual> visual;
+  ComPtr<IDCompositionRectangleClip> clip;
+  ComPtr<IDCompositionScaleTransform> scaleTransform;
+  ComPtr<ICoreWebView2CompositionController> compController;
+  ComPtr<ICoreWebView2Controller> controller;
+  ComPtr<ICoreWebView2> webview;
+
+  RECT physFrame{0, 0, 0, 0};
+  int settledW = 0;
+  int settledH = 0;
+  double scale = 1.0;
+  double settledScale = 0.0;
+  double radius = -1.0;
+  bool hidden = true;
+  bool loaded = false;
+  bool ready = false;
+  bool closed = false;
+  bool playOnLoad = false;
+  bool needsSettle = false;
+  bool scrollbarsHidden = false;
+  bool hasEverSettled = false;
+  HCURSOR cursor = nullptr;
+
+  void placeAt(RECT frame, double nextScale, double nextRadius, bool nextHidden);
+  void settle();
+  void applyScrollbarState(bool force = false);
+  void reload();
+  void toggleVideo();
+  void snapshot(uint64_t requestId, SnapshotCallback cb);
+  void close();
+};
+
+struct WindowSites {
+  HWND hwnd = nullptr;
+  WNDPROC origProc = nullptr;
+  EventCallback onEvent = nullptr;
+  SnapshotCallback onSnapshot = nullptr;
+
+  ComPtr<IDCompositionDevice> dcomp;
+  ComPtr<IDCompositionTarget> target;
+  ComPtr<IDCompositionVisual> rootVisual;
+  ComPtr<IDCompositionRectangleClip> rootClip;
+  ComPtr<ICoreWebView2Environment3> env3;
+  bool envRequested = false;
+
+  std::unordered_map<std::string, std::shared_ptr<Site>> views;
+  std::vector<std::string> lastOrder;
+  std::vector<std::shared_ptr<Site>> pendingCreate;
+  std::weak_ptr<Site> active;
+  RECT clipPhys{0, 0, 0, 0};
+  bool hasClip = false;
+  std::vector<RECT> coveredPhys;
+  bool pressed = false;
+  HHOOK getMsgHook = nullptr;
+  UINT_PTR nextTimerOffset = 1;
+
+  double dpiScale() const {
+    UINT dpi = GetDpiForWindow(hwnd);
+    return dpi > 0 ? static_cast<double>(dpi) / 96.0 : 1.0;
+  }
+
+  RECT toPhys(const RectD &r) const {
+    double d = dpiScale();
+    RECT out;
+    out.left = static_cast<LONG>(std::lround(r.x * d));
+    out.top = static_cast<LONG>(std::lround(r.y * d));
+    out.right = static_cast<LONG>(std::lround((r.x + r.width) * d));
+    out.bottom = static_cast<LONG>(std::lround((r.y + r.height) * d));
+    return out;
+  }
+
+  void emitJson(const std::string &json) {
+    if (onEvent && hwnd) onEvent(hwnd, _strdup(json.c_str()));
+  }
+
+  void emitSimple(const char *type, const std::string &id) {
+    emitJson(std::string("{\"type\":") + jsonEscape(type) + ",\"id\":" + jsonEscape(id) + "}");
+  }
+
+  bool initDComp();
+  void ensureEnv();
+  void createSiteController(const std::shared_ptr<Site> &site);
+  void sync(const JsonVal &msg);
+  void activate(const std::shared_ptr<Site> &site);
+  bool handleHookedMsg(MSG *msg);
+  void handleTimer(UINT_PTR timerId);
+  void destroy();
+};
+
+std::mutex g_mu;
+std::unordered_map<HWND, WindowSites *> g_windows;
+// Thread-local active window for WH_GETMESSAGE hook (runs on the UI thread).
+thread_local WindowSites *g_hookOwner = nullptr;
+
+// Shared WebView2 loader lookup
+CreateCoreWebView2EnvironmentWithOptionsFn loadWebView2Creator() {
+  static CreateCoreWebView2EnvironmentWithOptionsFn fn = nullptr;
+  static std::once_flag once;
+  std::call_once(once, [] {
+    HMODULE mod = GetModuleHandleW(L"WebView2Loader.dll");
+    if (!mod) mod = LoadLibraryW(L"WebView2Loader.dll");
+    if (!mod) {
+      wchar_t exePath[MAX_PATH] = {};
+      if (GetModuleFileNameW(nullptr, exePath, MAX_PATH)) {
+        std::wstring dir(exePath);
+        size_t slash = dir.find_last_of(L"\\/");
+        if (slash != std::wstring::npos) {
+          dir.resize(slash + 1);
+          mod = LoadLibraryW((dir + L"WebView2Loader.dll").c_str());
+        }
+      }
+    }
+    if (mod) {
+      fn = reinterpret_cast<CreateCoreWebView2EnvironmentWithOptionsFn>(
+          GetProcAddress(mod, "CreateCoreWebView2EnvironmentWithOptions"));
+    }
+  });
+  return fn;
+}
+
+std::wstring siteUserDataDir() {
+  PWSTR localAppData = nullptr;
+  std::wstring base;
+  if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &localAppData)) &&
+      localAppData) {
+    base = localAppData;
+    CoTaskMemFree(localAppData);
+  }
+  if (base.empty()) {
+    wchar_t tmp[MAX_PATH] = {};
+    GetTempPathW(MAX_PATH, tmp);
+    base = tmp;
+  }
+  std::wstring dir = base + L"\\Glassrune";
+  CreateDirectoryW(dir.c_str(), nullptr);
+  dir += L"\\site-views";
+  CreateDirectoryW(dir.c_str(), nullptr);
+  return dir;
+}
+
+// -- Site methods --
+
+void Site::applyScrollbarState(bool force) {
+  if (!webview || closed) return;
+  bool hide = scale < kMinScrollbarScale;
+  if (!force && hide == scrollbarsHidden) return;
+  scrollbarsHidden = hide;
+  // Native Blink CDP toggle bypasses page CSP and hides oversized scrollbars when zoomed out.
+  webview->CallDevToolsProtocolMethod(L"Emulation.setScrollbarsHidden",
+                                      hide ? L"{\"hidden\":true}" : L"{\"hidden\":false}",
+                                      nullptr);
+}
+
+void Site::placeAt(RECT frame, double nextScale, double nextRadius, bool nextHidden) {
+  if (closed || !owner || !visual) return;
+  int w = std::max<int>(0, frame.right - frame.left);
+  int h = std::max<int>(0, frame.bottom - frame.top);
+  double clampedScale = std::clamp(nextScale, 0.1, 5.0);
+  bool first = !hasEverSettled;
+  bool resized = std::abs(w - settledW) >= 1 || std::abs(h - settledH) >= 1 ||
+                 std::abs(clampedScale - settledScale) >= 0.005;
+
+  if (frame.left != physFrame.left || frame.top != physFrame.top ||
+      frame.right != physFrame.right || frame.bottom != physFrame.bottom) {
+    physFrame = frame;
+    visual->SetOffsetX(static_cast<float>(frame.left));
+    visual->SetOffsetY(static_cast<float>(frame.top));
+  }
+
+  bool clipChanged = std::abs(nextRadius - radius) >= 0.25 || resized || first;
+  if (clip && clipChanged) {
+    radius = nextRadius;
+    float r = static_cast<float>(std::max(0.0, nextRadius));
+    clip->SetLeft(0.0f);
+    clip->SetTop(0.0f);
+    clip->SetRight(static_cast<float>(w));
+    clip->SetBottom(static_cast<float>(h));
+    clip->SetTopLeftRadiusX(r);
+    clip->SetTopLeftRadiusY(r);
+    clip->SetTopRightRadiusX(r);
+    clip->SetTopRightRadiusY(r);
+    clip->SetBottomLeftRadiusX(r);
+    clip->SetBottomLeftRadiusY(r);
+    clip->SetBottomRightRadiusX(r);
+    clip->SetBottomRightRadiusY(r);
+  }
+
+  bool unhid = hidden && !nextHidden;
+  if (hidden != nextHidden) {
+    hidden = nextHidden;
+    if (controller) controller->put_IsVisible(hidden ? FALSE : TRUE);
+  }
+
+  if (!resized && !first) {
+    scale = clampedScale;
+    if (needsSettle) {
+      KillTimer(owner->hwnd, timerId);
+      needsSettle = false;
+      visual->SetTransform(static_cast<IDCompositionTransform *>(nullptr));
+    }
+    return;
+  }
+
+  scale = clampedScale;
+  KillTimer(owner->hwnd, timerId);
+  if (first || unhid) {
+    settle();
+    return;
+  }
+  if (hidden) {
+    needsSettle = true;
+    return;
+  }
+  if (scaleTransform && settledW > 0 && settledH > 0) {
+    scaleTransform->SetCenterX(0.0f);
+    scaleTransform->SetCenterY(0.0f);
+    scaleTransform->SetScaleX(static_cast<float>(w) / static_cast<float>(settledW));
+    scaleTransform->SetScaleY(static_cast<float>(h) / static_cast<float>(settledH));
+    visual->SetTransform(scaleTransform.get());
+  }
+  needsSettle = true;
+  SetTimer(owner->hwnd, timerId, 150, nullptr);
+}
+
+void Site::settle() {
+  if (closed || !owner) return;
+  KillTimer(owner->hwnd, timerId);
+  int w = std::max<int>(0, physFrame.right - physFrame.left);
+  int h = std::max<int>(0, physFrame.bottom - physFrame.top);
+  if (w <= 0 || h <= 0) return;
+  if (!ready || !controller) {
+    needsSettle = true;
+    return;
+  }
+  needsSettle = false;
+  hasEverSettled = true;
+  settledW = w;
+  settledH = h;
+  settledScale = scale;
+  if (visual) visual->SetTransform(static_cast<IDCompositionTransform *>(nullptr));
+  RECT bounds{0, 0, w, h};
+  controller->put_Bounds(bounds);
+  controller->put_ZoomFactor(scale);
+  controller->put_IsVisible(hidden ? FALSE : TRUE);
+  applyScrollbarState();
+  if (owner->dcomp) owner->dcomp->Commit();
+}
+
+void Site::reload() {
+  if (closed || !webview) return;
+  if (loaded) {
+    webview->Reload();
+    return;
+  }
+  if (!referrerW.empty() && owner && owner->env3) {
+    ComPtr<ICoreWebView2_2> wv2;
+    ComPtr<ICoreWebView2WebResourceRequest> req;
+    std::wstring headers = L"Referer: " + referrerW + L"\r\n";
+    if (SUCCEEDED(webview->QueryInterface(__uuidof(ICoreWebView2_2), wv2.put_void())) &&
+        SUCCEEDED(owner->env3->CreateWebResourceRequest(
+            urlW.c_str(), L"GET", nullptr, headers.c_str(), req.put()))) {
+      wv2->NavigateWithWebResourceRequest(req.get());
+      return;
+    }
+  }
+  webview->Navigate(urlW.c_str());
+}
+
+void Site::toggleVideo() {
+  if (closed) return;
+  if (!loaded || !webview) {
+    playOnLoad = true;
+    return;
+  }
+  webview->ExecuteScript(kToggleVideo, nullptr);
+}
+
+void Site::snapshot(uint64_t requestId, SnapshotCallback cb) {
+  if (!cb) return;
+  if (closed || !loaded || !webview) {
+    cb(requestId, nullptr);
+    return;
+  }
+  ComPtr<IStream> stream;
+  if (FAILED(CreateStreamOnHGlobal(nullptr, TRUE, stream.put())) || !stream) {
+    cb(requestId, nullptr);
+    return;
+  }
+  auto done = makeHandler1<ICoreWebView2CapturePreviewCompletedHandler, HRESULT>(
+      [stream, requestId, cb](HRESULT hr) -> HRESULT {
+        if (FAILED(hr)) {
+          cb(requestId, nullptr);
+          return S_OK;
+        }
+        STATSTG stat{};
+        if (FAILED(stream->Stat(&stat, STATFLAG_NONAME)) || stat.cbSize.QuadPart == 0 ||
+            stat.cbSize.QuadPart > 16 * 1024 * 1024) {
+          cb(requestId, nullptr);
+          return S_OK;
+        }
+        LARGE_INTEGER zero{};
+        stream->Seek(zero, STREAM_SEEK_SET, nullptr);
+        std::vector<uint8_t> bytes(static_cast<size_t>(stat.cbSize.QuadPart));
+        ULONG read = 0;
+        if (FAILED(stream->Read(bytes.data(), static_cast<ULONG>(bytes.size()), &read)) ||
+            read == 0) {
+          cb(requestId, nullptr);
+          return S_OK;
+        }
+        std::string url = "data:image/jpeg;base64," + base64Encode(bytes.data(), read);
+        cb(requestId, _strdup(url.c_str()));
+        return S_OK;
+      });
+  if (FAILED(webview->CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG,
+                                     stream.get(), done.get()))) {
+    cb(requestId, nullptr);
+  }
+}
+
+void Site::close() {
+  if (closed) return;
+  closed = true;
+  if (owner && timerId) KillTimer(owner->hwnd, timerId);
+  if (compController) compController->put_RootVisualTarget(nullptr);
+  if (controller) controller->Close();
+  webview.reset();
+  controller.reset();
+  compController.reset();
+  if (owner && owner->rootVisual && visual) owner->rootVisual->RemoveVisual(visual.get());
+  scaleTransform.reset();
+  clip.reset();
+  visual.reset();
+  owner = nullptr;
+}
+
+// -- WindowSites methods --
+
+bool WindowSites::initDComp() {
+  if (dcomp && target && rootVisual) return true;
+  // Clear WS_CLIPCHILDREN on the top-level HWND so our non-topmost DComp visual tree
+  // renders behind Electrobun's transparent main WebView2 child HWND.
+  LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+  if (style & WS_CLIPCHILDREN) {
+    SetWindowLongPtrW(hwnd, GWL_STYLE, style & ~WS_CLIPCHILDREN);
+    SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+  }
+  if (FAILED(DCompositionCreateDevice(nullptr, __uuidof(IDCompositionDevice), dcomp.put_void())))
+    return false;
+  if (FAILED(dcomp->CreateTargetForHwnd(hwnd, FALSE, target.put()))) return false;
+  if (FAILED(dcomp->CreateVisual(rootVisual.put()))) return false;
+  if (FAILED(dcomp->CreateRectangleClip(rootClip.put()))) return false;
+  rootVisual->SetClip(rootClip.get());
+  target->SetRoot(rootVisual.get());
+  dcomp->Commit();
+  return true;
+}
+
+void WindowSites::ensureEnv() {
+  if (env3 || envRequested) return;
+  auto createEnv = loadWebView2Creator();
+  if (!createEnv) return;
+  envRequested = true;
+  std::wstring userData = siteUserDataDir();
+  HWND targetHwnd = hwnd;
+  auto handler = makeHandler2<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,
+                              HRESULT, ICoreWebView2Environment *>(
+      [targetHwnd](HRESULT hr, ICoreWebView2Environment *env) -> HRESULT {
+        WindowSites *ws = nullptr;
+        {
+          std::lock_guard<std::mutex> lock(g_mu);
+          auto it = g_windows.find(targetHwnd);
+          if (it != g_windows.end()) ws = it->second;
+        }
+        if (!ws) return S_OK;
+        if (FAILED(hr) || !env ||
+            FAILED(env->QueryInterface(__uuidof(ICoreWebView2Environment3), ws->env3.put_void()))) {
+          ws->envRequested = false;
+          for (auto &site : ws->pendingCreate) {
+            if (!site->closed) ws->emitSimple("failed", site->id);
+          }
+          ws->pendingCreate.clear();
+          return S_OK;
+        }
+        auto queued = std::move(ws->pendingCreate);
+        ws->pendingCreate.clear();
+        for (auto &site : queued) {
+          if (!site->closed) ws->createSiteController(site);
+        }
+        return S_OK;
+      });
+  if (FAILED(createEnv(nullptr, userData.c_str(), nullptr, handler.get()))) {
+    envRequested = false;
+  }
+}
+
+void WindowSites::createSiteController(const std::shared_ptr<Site> &site) {
+  if (site->closed) return;
+  if (!env3) {
+    pendingCreate.push_back(site);
+    ensureEnv();
+    return;
+  }
+  std::weak_ptr<Site> weakSite = site;
+  auto handler = makeHandler2<ICoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler,
+                              HRESULT, ICoreWebView2CompositionController *>(
+      [weakSite](HRESULT hr, ICoreWebView2CompositionController *comp) -> HRESULT {
+        auto s = weakSite.lock();
+        if (!s || s->closed || !s->owner) {
+          if (comp) {
+            ComPtr<ICoreWebView2Controller> c;
+            if (SUCCEEDED(comp->QueryInterface(__uuidof(ICoreWebView2Controller), c.put_void())))
+              c->Close();
+          }
+          return S_OK;
+        }
+        if (FAILED(hr) || !comp) {
+          s->owner->emitSimple("failed", s->id);
+          return S_OK;
+        }
+        comp->AddRef();
+        *s->compController.put() = comp;
+        if (FAILED(comp->QueryInterface(__uuidof(ICoreWebView2Controller),
+                                        s->controller.put_void())) ||
+            FAILED(s->controller->get_CoreWebView2(s->webview.put()))) {
+          s->owner->emitSimple("failed", s->id);
+          return S_OK;
+        }
+
+        // White opaque page background by default (the site paints its own bg).
+        ComPtr<ICoreWebView2Controller2> c2;
+        if (SUCCEEDED(s->controller->QueryInterface(__uuidof(ICoreWebView2Controller2),
+                                                    c2.put_void()))) {
+          COREWEBVIEW2_COLOR bg{255, 255, 255, 255};
+          c2->put_DefaultBackgroundColor(bg);
+        }
+
+        ComPtr<ICoreWebView2Settings> settings;
+        if (SUCCEEDED(s->webview->get_Settings(settings.put())) && settings) {
+          settings->put_AreDefaultScriptDialogsEnabled(FALSE);
+          settings->put_AreDevToolsEnabled(FALSE);
+          settings->put_IsStatusBarEnabled(FALSE);
+          settings->put_IsZoomControlEnabled(FALSE);
+        }
+
+        // Bind composition visual and immediately settle size/zoom/scrollbars.
+        s->compController->put_RootVisualTarget(s->visual.get());
+        s->ready = true;
+
+        // Track cursor changes for interactive mode.
+        EventRegistrationToken tok{};
+        s->compController->add_CursorChanged(
+            makeHandler2<ICoreWebView2CursorChangedEventHandler,
+                         ICoreWebView2CompositionController *, IUnknown *>(
+                [weakSite](ICoreWebView2CompositionController *cc, IUnknown *) -> HRESULT {
+                  auto st = weakSite.lock();
+                  if (!st || st->closed) return S_OK;
+                  HCURSOR cur = nullptr;
+                  if (SUCCEEDED(cc->get_Cursor(&cur))) st->cursor = cur;
+                  return S_OK;
+                })
+                .get(),
+            &tok);
+
+        // Apply initial zoomed-out scrollbar state via CDP.
+        s->applyScrollbarState(true);
+
+        // Host-specific integration scripts (X post height, YouTube playing state).
+        std::wstring host = urlHost(s->urlW);
+        if (host == L"platform.twitter.com") {
+          s->webview->AddScriptToExecuteOnDocumentCreated(kPostScript, nullptr);
+        } else if (host == L"www.youtube.com") {
+          s->webview->AddScriptToExecuteOnDocumentCreated(kVideoScript, nullptr);
+        }
+
+        s->webview->add_WebMessageReceived(
+            makeHandler2<ICoreWebView2WebMessageReceivedEventHandler, ICoreWebView2 *,
+                         ICoreWebView2WebMessageReceivedEventArgs *>(
+                [weakSite](ICoreWebView2 *,
+                           ICoreWebView2WebMessageReceivedEventArgs *args) -> HRESULT {
+                  auto st = weakSite.lock();
+                  if (!st || st->closed || !st->owner) return S_OK;
+                  LPWSTR raw = nullptr;
+                  if (FAILED(args->TryGetWebMessageAsString(&raw)) || !raw) return S_OK;
+                  std::string msgStr = toUtf8(raw);
+                  CoTaskMemFree(raw);
+                  JsonVal parsed;
+                  if (!JsonParser(msgStr.c_str()).parse(parsed) || parsed.type != JsonVal::Obj)
+                    return S_OK;
+                  auto *t = parsed.get("type");
+                  if (!t) return S_OK;
+                  std::string type = t->asStr();
+                  if (type == "height") {
+                    auto *h = parsed.get("height");
+                    if (h && h->type == JsonVal::Num) {
+                      char buf[64];
+                      snprintf(buf, sizeof(buf), "%.2f", h->num);
+                      st->owner->emitJson("{\"type\":\"height\",\"id\":" + jsonEscape(st->id) +
+                                          ",\"height\":" + buf + "}");
+                    }
+                  } else if (type == "playing") {
+                    auto *p = parsed.get("playing");
+                    if (p && p->type == JsonVal::Bool) {
+                      st->owner->emitJson("{\"type\":\"playing\",\"id\":" + jsonEscape(st->id) +
+                                          ",\"playing\":" + (p->b ? "true" : "false") + "}");
+                    }
+                  }
+                  return S_OK;
+                })
+                .get(),
+            &tok);
+
+        s->webview->add_NavigationStarting(
+            makeHandler2<ICoreWebView2NavigationStartingEventHandler, ICoreWebView2 *,
+                         ICoreWebView2NavigationStartingEventArgs *>(
+                [weakSite](ICoreWebView2 *,
+                           ICoreWebView2NavigationStartingEventArgs *args) -> HRESULT {
+                  LPWSTR uri = nullptr;
+                  if (SUCCEEDED(args->get_Uri(&uri)) && uri) {
+                    std::wstring u(uri);
+                    CoTaskMemFree(uri);
+                    bool allowed = isWebUrl(u) || _wcsnicmp(u.c_str(), L"about:", 6) == 0;
+                    if (!allowed) args->put_Cancel(TRUE);
+                  }
+                  return S_OK;
+                })
+                .get(),
+            &tok);
+
+        s->webview->add_NavigationCompleted(
+            makeHandler2<ICoreWebView2NavigationCompletedEventHandler, ICoreWebView2 *,
+                         ICoreWebView2NavigationCompletedEventArgs *>(
+                [weakSite](ICoreWebView2 *wv,
+                           ICoreWebView2NavigationCompletedEventArgs *args) -> HRESULT {
+                  auto st = weakSite.lock();
+                  if (!st || st->closed || !st->owner) return S_OK;
+                  BOOL ok = FALSE;
+                  args->get_IsSuccess(&ok);
+                  if (!ok) {
+                    COREWEBVIEW2_WEB_ERROR_STATUS status =
+                        COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+                    args->get_WebErrorStatus(&status);
+                    if (status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED) {
+                      st->owner->emitSimple("failed", st->id);
+                    }
+                    return S_OK;
+                  }
+                  st->loaded = true;
+                  if (st->playOnLoad) {
+                    st->playOnLoad = false;
+                    st->toggleVideo();
+                  }
+                  LPWSTR titleW = nullptr;
+                  std::string title;
+                  if (SUCCEEDED(wv->get_DocumentTitle(&titleW)) && titleW) {
+                    title = toUtf8(titleW);
+                    CoTaskMemFree(titleW);
+                  }
+                  st->owner->emitJson("{\"type\":\"loaded\",\"id\":" + jsonEscape(st->id) +
+                                      ",\"title\":" + jsonEscape(title) + "}");
+                  return S_OK;
+                })
+                .get(),
+            &tok);
+
+        s->webview->add_ProcessFailed(
+            makeHandler2<ICoreWebView2ProcessFailedEventHandler, ICoreWebView2 *,
+                         ICoreWebView2ProcessFailedEventArgs *>(
+                [weakSite](ICoreWebView2 *, ICoreWebView2ProcessFailedEventArgs *) -> HRESULT {
+                  auto st = weakSite.lock();
+                  if (!st || st->closed || !st->owner) return S_OK;
+                  st->loaded = false;
+                  st->owner->emitSimple("failed", st->id);
+                  return S_OK;
+                })
+                .get(),
+            &tok);
+
+        s->webview->add_NewWindowRequested(
+            makeHandler2<ICoreWebView2NewWindowRequestedEventHandler, ICoreWebView2 *,
+                         ICoreWebView2NewWindowRequestedEventArgs *>(
+                [](ICoreWebView2 *, ICoreWebView2NewWindowRequestedEventArgs *args) -> HRESULT {
+                  args->put_Handled(TRUE);
+                  LPWSTR uri = nullptr;
+                  if (SUCCEEDED(args->get_Uri(&uri)) && uri) {
+                    std::wstring u(uri);
+                    CoTaskMemFree(uri);
+                    if (isWebUrl(u)) {
+                      ShellExecuteW(nullptr, L"open", u.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                    }
+                  }
+                  return S_OK;
+                })
+                .get(),
+            &tok);
+
+        s->settle();
+        s->reload();
+        return S_OK;
+      });
+
+  if (FAILED(env3->CreateCoreWebView2CompositionController(hwnd, handler.get()))) {
+    emitSimple("failed", site->id);
+  }
+}
+
+void WindowSites::sync(const JsonVal &msg) {
+  std::vector<SiteSpec> wanted;
+  if (auto *v = msg.get("views"); v && v->type == JsonVal::Arr) {
+    wanted.reserve(v->arr.size());
+    for (const auto &item : v->arr) {
+      SiteSpec spec;
+      if (auto *p = item.get("id")) spec.id = p->asStr();
+      if (auto *p = item.get("url")) spec.url = p->asStr();
+      if (auto *p = item.get("referrer")) spec.referrer = p->asStr();
+      if (auto *p = item.get("x")) spec.rect.x = p->asNum();
+      if (auto *p = item.get("y")) spec.rect.y = p->asNum();
+      if (auto *p = item.get("width")) spec.rect.width = p->asNum();
+      if (auto *p = item.get("height")) spec.rect.height = p->asNum();
+      if (auto *p = item.get("scale")) spec.scale = p->asNum(1.0);
+      if (auto *p = item.get("radius")) spec.radius = p->asNum(0.0);
+      if (!spec.id.empty() && !spec.url.empty()) wanted.push_back(std::move(spec));
+    }
+  }
+
+  bool sameSet = wanted.size() == lastOrder.size() && wanted.size() == views.size();
+  for (size_t i = 0; sameSet && i < wanted.size(); ++i) {
+    auto it = views.find(wanted[i].id);
+    if (wanted[i].id != lastOrder[i] || it == views.end() ||
+        it->second->address != wanted[i].url) {
+      sameSet = false;
+    }
+  }
+
+  if (!sameSet) {
+    std::unordered_map<std::string, std::string> wantedUrls;
+    for (const auto &spec : wanted) wantedUrls.emplace(spec.id, spec.url);
+    auto act = active.lock();
+    for (auto it = views.begin(); it != views.end();) {
+      auto found = wantedUrls.find(it->first);
+      if (found != wantedUrls.end() && found->second == it->second->address) {
+        ++it;
+        continue;
+      }
+      if (act && act.get() == it->second.get()) activate(nullptr);
+      it->second->close();
+      it = views.erase(it);
+    }
+  }
+
+  if (!wanted.empty() && initDComp()) {
+    if (auto *c = msg.get("clip"); c && c->type == JsonVal::Obj) {
+      RectD clipD{c->get("x") ? c->get("x")->asNum() : 0, c->get("y") ? c->get("y")->asNum() : 0,
+                  c->get("width") ? c->get("width")->asNum() : 0,
+                  c->get("height") ? c->get("height")->asNum() : 0};
+      clipPhys = toPhys(clipD);
+      hasClip = true;
+      rootClip->SetLeft(static_cast<float>(clipPhys.left));
+      rootClip->SetTop(static_cast<float>(clipPhys.top));
+      rootClip->SetRight(static_cast<float>(clipPhys.right));
+      rootClip->SetBottom(static_cast<float>(clipPhys.bottom));
+    }
+
+    double d = dpiScale();
+    std::vector<std::string> order;
+    if (!sameSet) order.reserve(wanted.size());
+    IDCompositionVisual *below = nullptr;
+
+    for (const auto &spec : wanted) {
+      std::shared_ptr<Site> site;
+      auto it = views.find(spec.id);
+      if (it != views.end()) {
+        site = it->second;
+      } else {
+        std::wstring urlW = toWide(spec.url);
+        if (!isWebUrl(urlW)) continue;
+        site = std::make_shared<Site>();
+        site->id = spec.id;
+        site->address = spec.url;
+        site->urlW = std::move(urlW);
+        site->referrerW = toWide(spec.referrer);
+        site->owner = this;
+        site->timerId = kTimerBase + (nextTimerOffset++);
+        if (FAILED(dcomp->CreateVisual(site->visual.put())) ||
+            FAILED(dcomp->CreateRectangleClip(site->clip.put())) ||
+            FAILED(dcomp->CreateScaleTransform(site->scaleTransform.put()))) {
+          continue;
+        }
+        site->visual->SetClip(site->clip.get());
+        rootVisual->AddVisual(site->visual.get(), TRUE, below);
+        views.emplace(site->id, site);
+        createSiteController(site);
+      }
+
+      if (!sameSet) {
+        order.push_back(site->id);
+        rootVisual->RemoveVisual(site->visual.get());
+        rootVisual->AddVisual(site->visual.get(), TRUE, below);
+      }
+      below = site->visual.get();
+
+      RECT frame = toPhys(spec.rect);
+      RECT dummy{};
+      bool hidden = hasClip && !IntersectRect(&dummy, &frame, &clipPhys);
+      site->placeAt(frame, spec.scale, spec.radius * d, hidden);
+    }
+    if (!sameSet) lastOrder = std::move(order);
+    dcomp->Commit();
+  } else {
+    lastOrder.clear();
+    if (dcomp) dcomp->Commit();
+  }
+
+  coveredPhys.clear();
+  if (auto *cov = msg.get("covered"); cov && cov->type == JsonVal::Arr) {
+    coveredPhys.reserve(cov->arr.size());
+    for (const auto &item : cov->arr) {
+      RectD r{item.get("x") ? item.get("x")->asNum() : 0,
+              item.get("y") ? item.get("y")->asNum() : 0,
+              item.get("width") ? item.get("width")->asNum() : 0,
+              item.get("height") ? item.get("height")->asNum() : 0};
+      coveredPhys.push_back(toPhys(r));
+    }
+  }
+
+  std::shared_ptr<Site> nextActive;
+  if (auto *a = msg.get("active"); a && a->type == JsonVal::Str) {
+    auto it = views.find(a->str);
+    if (it != views.end()) nextActive = it->second;
+  }
+  activate(nextActive);
+}
+
+LRESULT CALLBACK getMsgHookProc(int code, WPARAM wParam, LPARAM lParam) {
+  if (code == HC_ACTION && wParam == PM_REMOVE && g_hookOwner) {
+    MSG *msg = reinterpret_cast<MSG *>(lParam);
+    if (msg && g_hookOwner->handleHookedMsg(msg)) {
+      msg->message = WM_NULL;
+    }
+  }
+  return CallNextHookEx(nullptr, code, wParam, lParam);
+}
+
+void WindowSites::activate(const std::shared_ptr<Site> &site) {
+  auto prev = active.lock();
+  if (prev.get() == site.get()) return;
+  active = site;
+  pressed = false;
+  if (site) {
+    site->settle();
+    if (site->controller) {
+      site->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+    }
+    if (!getMsgHook) {
+      g_hookOwner = this;
+      getMsgHook = SetWindowsHookExW(WH_GETMESSAGE, getMsgHookProc, nullptr, GetCurrentThreadId());
+    }
+    return;
+  }
+  if (getMsgHook) {
+    UnhookWindowsHookEx(getMsgHook);
+    getMsgHook = nullptr;
+    if (g_hookOwner == this) g_hookOwner = nullptr;
+  }
+  // Return keyboard focus to Electrobun's main webview container.
+  HWND child = GetWindow(hwnd, GW_CHILD);
+  SetFocus(child ? child : hwnd);
+}
+
+COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS toVirtualKeys(WPARAM wParam) {
+  DWORD k = COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_NONE;
+  WORD mk = GET_KEYSTATE_WPARAM(wParam);
+  if (mk & MK_LBUTTON) k |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_LEFT_BUTTON;
+  if (mk & MK_RBUTTON) k |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_RIGHT_BUTTON;
+  if (mk & MK_SHIFT) k |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_SHIFT;
+  if (mk & MK_CONTROL) k |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_CONTROL;
+  if (mk & MK_MBUTTON) k |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_MIDDLE_BUTTON;
+  if (mk & MK_XBUTTON1) k |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON1;
+  if (mk & MK_XBUTTON2) k |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON2;
+  return static_cast<COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS>(k);
+}
+
+bool WindowSites::handleHookedMsg(MSG *msg) {
+  auto site = active.lock();
+  if (!site || site->closed || !site->compController) return false;
+  if (msg->hwnd && GetAncestor(msg->hwnd, GA_ROOT) != hwnd) return false;
+
+  if (msg->message == WM_KEYDOWN || msg->message == WM_SYSKEYDOWN) {
+    if (msg->wParam == VK_ESCAPE) {
+      emitSimple("exit", site->id);
+      return true;
+    }
+    if (msg->wParam == 'R' && (GetKeyState(VK_CONTROL) < 0) && (GetKeyState(VK_SHIFT) < 0)) {
+      emitSimple("reload", site->id);
+      return true;
+    }
+    return false;
+  }
+
+  bool isMouse = (msg->message >= WM_MOUSEFIRST && msg->message <= WM_MOUSELAST);
+  if (!isMouse) return false;
+
+  POINT pt = msg->pt;
+  ScreenToClient(hwnd, &pt);
+  RECT visible = site->physFrame;
+  if (hasClip && !IntersectRect(&visible, &site->physFrame, &clipPhys)) {
+    visible = {0, 0, 0, 0};
+  }
+  bool inside = PtInRect(&visible, pt) != FALSE;
+  if (inside) {
+    for (const auto &cov : coveredPhys) {
+      if (PtInRect(&cov, pt)) {
+        inside = false;
+        break;
+      }
+    }
+  }
+
+  POINT local{pt.x - site->physFrame.left, pt.y - site->physFrame.top};
+  auto keys = toVirtualKeys(msg->wParam);
+  UINT32 mouseData = 0;
+  COREWEBVIEW2_MOUSE_EVENT_KIND kind{};
+  bool forward = false;
+
+  switch (msg->message) {
+    case WM_MOUSEMOVE:
+      if (!inside && !pressed) return false;
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE;
+      forward = true;
+      if (site->cursor) SetCursor(site->cursor);
+      break;
+    case WM_LBUTTONDOWN:
+      if (!inside) return false;
+      pressed = true;
+      if (site->controller)
+        site->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOWN;
+      forward = true;
+      break;
+    case WM_LBUTTONUP:
+      if (!pressed && !inside) return false;
+      pressed = false;
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_UP;
+      forward = true;
+      break;
+    case WM_LBUTTONDBLCLK:
+      if (!inside) return false;
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOUBLE_CLICK;
+      forward = true;
+      break;
+    case WM_RBUTTONDOWN:
+      if (!inside) return false;
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_DOWN;
+      forward = true;
+      break;
+    case WM_RBUTTONUP:
+      if (!inside) return false;
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_UP;
+      forward = true;
+      break;
+    case WM_MBUTTONDOWN:
+      if (!inside) return false;
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_DOWN;
+      forward = true;
+      break;
+    case WM_MBUTTONUP:
+      if (!inside) return false;
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_UP;
+      forward = true;
+      break;
+    case WM_MOUSEWHEEL:
+      // Ctrl+wheel zooms the canvas board rather than scrolling the site.
+      if (!inside || (GET_KEYSTATE_WPARAM(msg->wParam) & MK_CONTROL)) return false;
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_WHEEL;
+      mouseData = static_cast<UINT32>(GET_WHEEL_DELTA_WPARAM(msg->wParam));
+      forward = true;
+      break;
+    case WM_MOUSEHWHEEL:
+      if (!inside || (GET_KEYSTATE_WPARAM(msg->wParam) & MK_CONTROL)) return false;
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_HORIZONTAL_WHEEL;
+      mouseData = static_cast<UINT32>(GET_WHEEL_DELTA_WPARAM(msg->wParam));
+      forward = true;
+      break;
+    case WM_XBUTTONDOWN:
+      if (!inside) return false;
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_DOWN;
+      mouseData = GET_XBUTTON_WPARAM(msg->wParam);
+      forward = true;
+      break;
+    case WM_XBUTTONUP:
+      if (!inside) return false;
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_UP;
+      mouseData = GET_XBUTTON_WPARAM(msg->wParam);
+      forward = true;
+      break;
+    default:
+      return false;
+  }
+
+  if (forward) {
+    site->compController->SendMouseInput(kind, keys, mouseData, local);
+    return true;
+  }
+  return false;
+}
+
+void WindowSites::handleTimer(UINT_PTR timerId) {
+  for (auto &[_, site] : views) {
+    if (site->timerId == timerId) {
+      site->settle();
+      return;
+    }
+  }
+}
+
+void WindowSites::destroy() {
+  activate(nullptr);
+  pendingCreate.clear();
+  for (auto &[_, site] : views) site->close();
+  views.clear();
+  lastOrder.clear();
+  rootClip.reset();
+  rootVisual.reset();
+  if (target) target->SetRoot(nullptr);
+  target.reset();
+  if (dcomp) dcomp->Commit();
+  dcomp.reset();
+  env3.reset();
+  envRequested = false;
+}
+
+LRESULT CALLBACK windowSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+  WindowSites *ws = nullptr;
+  WNDPROC orig = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(g_mu);
+    auto it = g_windows.find(hwnd);
+    if (it != g_windows.end()) {
+      ws = it->second;
+      orig = ws->origProc;
+    }
+  }
+  if (!ws || !orig) return DefWindowProcW(hwnd, msg, wParam, lParam);
+
+  if (msg == WM_GLASSRUNE_TASK) {
+    auto *task = reinterpret_cast<std::function<void()> *>(lParam);
+    if (task) {
+      (*task)();
+      delete task;
+    }
+    return 0;
+  }
+  if (msg == WM_TIMER && wParam >= kTimerBase) {
+    ws->handleTimer(wParam);
+    return 0;
+  }
+  if (msg == WM_NCDESTROY) {
+    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(orig));
+    {
+      std::lock_guard<std::mutex> lock(g_mu);
+      g_windows.erase(hwnd);
+    }
+    ws->destroy();
+    delete ws;
+    return CallWindowProcW(orig, hwnd, msg, wParam, lParam);
+  }
+  return CallWindowProcW(orig, hwnd, msg, wParam, lParam);
+}
+
+void postToWindow(HWND hwnd, std::function<void()> fn) {
+  if (!hwnd || !IsWindow(hwnd)) return;
+  auto *task = new std::function<void()>(std::move(fn));
+  if (!PostMessageW(hwnd, WM_GLASSRUNE_TASK, 0, reinterpret_cast<LPARAM>(task))) {
+    delete task;
+  }
+}
+
+}  // namespace
+
+extern "C" {
+
+__declspec(dllexport) void glassrune_free(void *ptr) { free(ptr); }
+
+__declspec(dllexport) bool glassrune_install_site_views(void *hwndPtr, EventCallback onEvent,
+                                                        SnapshotCallback onSnapshot) {
+  HWND hwnd = static_cast<HWND>(hwndPtr);
+  if (!hwnd || !IsWindow(hwnd) || !loadWebView2Creator()) return false;
+
+  WindowSites *ws = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(g_mu);
+    auto it = g_windows.find(hwnd);
+    if (it != g_windows.end()) {
+      it->second->onEvent = onEvent;
+      it->second->onSnapshot = onSnapshot;
+      return true;
+    }
+    ws = new WindowSites();
+    ws->hwnd = hwnd;
+    ws->onEvent = onEvent;
+    ws->onSnapshot = onSnapshot;
+    WNDPROC prev = reinterpret_cast<WNDPROC>(
+        SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(windowSubclassProc)));
+    if (!prev) {
+      delete ws;
+      return false;
+    }
+    ws->origProc = prev;
+    g_windows.emplace(hwnd, ws);
+  }
+
+  bool ok = false;
+  bool ran = false;
+  auto *initTask = new std::function<void()>([ws, &ok, &ran] {
+    ran = true;
+    ok = ws->initDComp();
+    if (ok) ws->ensureEnv();
+  });
+  // Synchronous SendMessage ensures DComp is ready before returning to Bun.
+  SendMessageW(hwnd, WM_GLASSRUNE_TASK, 0, reinterpret_cast<LPARAM>(initTask));
+  if (!ran) delete initTask;
+  return ok;
+}
+
+__declspec(dllexport) void glassrune_site_views_sync(void *hwndPtr, const char *jsonUtf8) {
+  HWND hwnd = static_cast<HWND>(hwndPtr);
+  if (!hwnd || !jsonUtf8) return;
+  std::string copy(jsonUtf8);
+  postToWindow(hwnd, [hwnd, payload = std::move(copy)] {
+    WindowSites *ws = nullptr;
+    {
+      std::lock_guard<std::mutex> lock(g_mu);
+      auto it = g_windows.find(hwnd);
+      if (it != g_windows.end()) ws = it->second;
+    }
+    if (!ws) return;
+    JsonVal msg;
+    if (JsonParser(payload.c_str()).parse(msg) && msg.type == JsonVal::Obj) {
+      ws->sync(msg);
+    }
+  });
+}
+
+__declspec(dllexport) void glassrune_site_views_reload(void *hwndPtr, const char *idUtf8) {
+  HWND hwnd = static_cast<HWND>(hwndPtr);
+  if (!hwnd || !idUtf8) return;
+  std::string id(idUtf8);
+  postToWindow(hwnd, [hwnd, id = std::move(id)] {
+    WindowSites *ws = nullptr;
+    {
+      std::lock_guard<std::mutex> lock(g_mu);
+      auto it = g_windows.find(hwnd);
+      if (it != g_windows.end()) ws = it->second;
+    }
+    if (!ws) return;
+    auto it = ws->views.find(id);
+    if (it != ws->views.end()) it->second->reload();
+  });
+}
+
+__declspec(dllexport) void glassrune_site_views_toggle_video(void *hwndPtr, const char *idUtf8) {
+  HWND hwnd = static_cast<HWND>(hwndPtr);
+  if (!hwnd || !idUtf8) return;
+  std::string id(idUtf8);
+  postToWindow(hwnd, [hwnd, id = std::move(id)] {
+    WindowSites *ws = nullptr;
+    {
+      std::lock_guard<std::mutex> lock(g_mu);
+      auto it = g_windows.find(hwnd);
+      if (it != g_windows.end()) ws = it->second;
+    }
+    if (!ws) return;
+    auto it = ws->views.find(id);
+    if (it != ws->views.end()) it->second->toggleVideo();
+  });
+}
+
+__declspec(dllexport) void glassrune_site_views_snapshot(void *hwndPtr, const char *idUtf8,
+                                                         int /*width*/, uint64_t requestId) {
+  HWND hwnd = static_cast<HWND>(hwndPtr);
+  SnapshotCallback fallbackCb = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(g_mu);
+    auto it = g_windows.find(hwnd);
+    if (it != g_windows.end()) fallbackCb = it->second->onSnapshot;
+  }
+  if (!hwnd || !idUtf8) {
+    if (fallbackCb) fallbackCb(requestId, nullptr);
+    return;
+  }
+  std::string id(idUtf8);
+  auto *task = new std::function<void()>([hwnd, id = std::move(id), requestId, fallbackCb] {
+    WindowSites *ws = nullptr;
+    {
+      std::lock_guard<std::mutex> lock(g_mu);
+      auto it = g_windows.find(hwnd);
+      if (it != g_windows.end()) ws = it->second;
+    }
+    SnapshotCallback cb = ws ? ws->onSnapshot : fallbackCb;
+    if (!ws || !cb) {
+      if (cb) cb(requestId, nullptr);
+      return;
+    }
+    auto it = ws->views.find(id);
+    if (it == ws->views.end()) {
+      cb(requestId, nullptr);
+      return;
+    }
+    it->second->snapshot(requestId, cb);
+  });
+  if (!PostMessageW(hwnd, WM_GLASSRUNE_TASK, 0, reinterpret_cast<LPARAM>(task))) {
+    delete task;
+    if (fallbackCb) fallbackCb(requestId, nullptr);
+  }
+}
+
+__declspec(dllexport) void glassrune_site_views_close(void *hwndPtr) {
+  HWND hwnd = static_cast<HWND>(hwndPtr);
+  if (!hwnd) return;
+  postToWindow(hwnd, [hwnd] {
+    WindowSites *ws = nullptr;
+    {
+      std::lock_guard<std::mutex> lock(g_mu);
+      auto it = g_windows.find(hwnd);
+      if (it != g_windows.end()) ws = it->second;
+    }
+    if (ws) ws->destroy();
+  });
+}
+
+}  // extern "C"

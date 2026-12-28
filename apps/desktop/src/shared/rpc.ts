@@ -312,12 +312,18 @@ export type AppRPC = {
 			window_toggle_maximize: Req<NoParams, void>;
 			app_quit: Req<NoParams, void>;
 			show_context_menu: Req<{ items: NativeMenuItem[] }, void>;
+			/** Windows native live-site snapshot (macOS uses WKScriptMessageHandler directly). */
+			site_views_snapshot: Req<{ id: string; width: number }, string | null>;
 		};
 		messages: {
 			/** The webview finished its first render; show the (hidden) window. */
 			ready: undefined;
 			/** Double-click on a drag region (zoom / minimize per macOS setting). */
 			title_bar_double_click: undefined;
+			/** Windows native live-site sync/control messages. */
+			site_views_sync: { json: string };
+			site_views_reload: { id: string };
+			site_views_toggle_video: { id: string };
 		};
 	}>;
 	webview: RPCSchema<{
@@ -345,6 +351,7 @@ export type AppRPC = {
 			"update:state": UpdateState;
 			"drive:state": DriveState;
 			context_menu_clicked: { action: string };
+			"site_views:event": unknown;
 		};
 	}>;
 };
@@ -353,6 +360,8 @@ export type BunRequests = AppRPC["bun"]["requests"];
 export type BunRequestName = keyof BunRequests;
 export type BunRequestParams<K extends BunRequestName> = BunRequests[K]["params"];
 export type BunRequestResponse<K extends BunRequestName> = BunRequests[K]["response"];
+export type BunMessages = AppRPC["bun"]["messages"];
+export type BunMessageName = keyof BunMessages;
 export type WebviewRequests = AppRPC["webview"]["requests"];
 export type WebviewMessages = AppRPC["webview"]["messages"];
 export type WebviewMessageName = keyof WebviewMessages;

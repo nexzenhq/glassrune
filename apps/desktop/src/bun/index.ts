@@ -19,11 +19,17 @@ import type {
 	WebviewRequests,
 } from "../shared/rpc";
 import {
+	closeSiteViews,
+	hasWindowsSiteViews,
 	installDockMenu,
 	installDropHandler,
 	installSiteViews,
 	nativeFontFamilies,
+	reloadSiteView,
 	setDockMenuItems,
+	snapshotSiteView,
+	syncSiteViews,
+	toggleSiteVideo,
 } from "./app-integration";
 import { startAssetServer } from "./backend/assets";
 import { cliStatus, installCli, uninstallCli } from "./backend/cli-install";
@@ -131,16 +137,20 @@ async function getMainViewUrl(): Promise<string> {
 }
 
 const acrylic = canUseAcrylic();
-if (acrylic) allowTransparentWebView();
+const winSiteViews = isWindows && hasWindowsSiteViews();
+// Transparent WebView2 is needed for Acrylic on Win 11 and for behind-the-page
+// live sites on both Win 10 and Win 11 (Win 10 still paints solid outside site holes).
+if (acrylic || winSiteViews) allowTransparentWebView();
 /** Without a blur to show (Windows 10), the page paints a solid background. */
 const isTransparent = isMac || acrylic;
 
 const baseUrl = await getMainViewUrl();
 /** The webview reads these synchronously: `assetBase` for `convertFileSrc`,
- *  `solid` for the theme. */
+ *  `solid` for the theme, `siteViews` when Windows native live sites are available. */
 const viewParams = new URLSearchParams({
 	assetBase: assets.base,
 	...(isTransparent ? {} : { solid: "1" }),
+	...(winSiteViews ? { siteViews: "1" } : {}),
 });
 const viewUrl = `${baseUrl}?${viewParams}`;
 
@@ -406,6 +416,8 @@ function createAppWindow({
 		closeWindow: () => win?.requestClose(),
 		minimizeWindow: () => win?.minimize(),
 		toggleMaximizeWindow,
+		snapshotSiteView: (id, width) =>
+			win ? snapshotSiteView(win, id, width) : Promise.resolve(null),
 	};
 
 	const watcherEvents = {
@@ -475,6 +487,15 @@ function createAppWindow({
 					if (!isMac) toggleMaximizeWindow();
 					else if (win) titleBarDoubleClick(win);
 				},
+				site_views_sync: ({ json }) => {
+					if (win) syncSiteViews(win, json);
+				},
+				site_views_reload: ({ id }) => {
+					if (win) reloadSiteView(win, id);
+				},
+				site_views_toggle_video: ({ id }) => {
+					if (win) toggleSiteVideo(win, id);
+				},
 			},
 		},
 	});
@@ -487,7 +508,7 @@ function createAppWindow({
 		// Inset traffic lights on macOS. Elsewhere this drops the system title bar,
 		// and the page draws its own window buttons.
 		titleBarStyle: "hiddenInset",
-		transparent: isTransparent,
+		transparent: isTransparent || winSiteViews,
 		hidden: true,
 		frame: { ...WINDOW_SIZE },
 	});
@@ -505,7 +526,11 @@ function createAppWindow({
 	keepMaximizedInWorkArea(win);
 	if (isMac && !installDropHandler(win, onWindowDrop))
 		console.warn(`window ${win.id}: file drops not routed`);
-	if (isMac && !installSiteViews(win)) console.warn(`window ${win.id}: no live sites`);
+	if (
+		(isMac || winSiteViews) &&
+		!installSiteViews(win, (event) => emit("site_views:event", event))
+	)
+		console.warn(`window ${win.id}: no live sites`);
 	setTimeout(() => show("fallback"), SHOW_FALLBACK_MS);
 
 	const flush = async () => {
@@ -578,6 +603,7 @@ function createAppWindow({
 		});
 	});
 	win.on("close", () => {
+		if (win && winSiteViews) closeSiteViews(win);
 		windows.remove(id)?.state.dispose();
 		if (focusedId === id) focusedId = null;
 	});
