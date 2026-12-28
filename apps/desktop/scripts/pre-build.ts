@@ -1,7 +1,7 @@
 // Electrobun preBuild hook. Bundles the update watchdog, which runs outside the
 // app, compiles native/macos/*.m into a universal dylib on macOS, and compiles
 // native/win/site_views.cpp into glassrune.dll on Windows.
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
@@ -61,7 +61,7 @@ if (process.platform === "darwin") {
 		"/D_UNICODE",
 		`"${src}"`,
 		`/Fe:"${out}"`,
-		`/Fo:"${outDir}\\"`,
+		`/Fo:"${resolve(outDir, "site_views.obj")}"`,
 		"user32.lib",
 		"gdi32.lib",
 		"ole32.lib",
@@ -95,11 +95,22 @@ if (process.platform === "darwin") {
 		if (candidate && existsSync(candidate)) vcvars = candidate;
 	}
 
-	const cmdLine = vcvars ? `call "${vcvars}" >nul && cl ${clArgs}` : `cl ${clArgs}`;
-	const proc = Bun.spawnSync(["cmd.exe", "/d", "/s", "/c", cmdLine], {
-		stdout: "inherit",
-		stderr: "inherit",
-	});
+	const bat = join(outDir, "build-native.cmd");
+	const lines = [
+		"@echo off",
+		...(vcvars ? [`call "${vcvars}" >nul || exit /b 1`] : []),
+		`cl ${clArgs}`,
+	];
+	writeFileSync(bat, `${lines.join("\r\n")}\r\n`);
+	let proc;
+	try {
+		proc = Bun.spawnSync(["cmd.exe", "/d", "/c", bat], {
+			stdout: "inherit",
+			stderr: "inherit",
+		});
+	} finally {
+		rmSync(bat, { force: true });
+	}
 	if (proc.exitCode !== 0) {
 		console.error("pre-build: MSVC compilation of glassrune.dll failed");
 		process.exit(proc.exitCode ?? 1);

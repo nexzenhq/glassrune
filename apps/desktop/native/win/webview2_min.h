@@ -8,6 +8,22 @@
 
 struct COREWEBVIEW2_COLOR { BYTE A; BYTE R; BYTE G; BYTE B; };
 
+enum COREWEBVIEW2_KEY_EVENT_KIND {
+        COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN	= 0,
+        COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP	= ( COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN + 1 ) ,
+        COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN	= ( COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP + 1 ) ,
+        COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_UP	= ( COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN + 1 ) 
+    };
+
+struct COREWEBVIEW2_PHYSICAL_KEY_STATUS {
+        UINT32 RepeatCount;
+        UINT32 ScanCode;
+        BOOL IsExtendedKey;
+        BOOL IsMenuKeyDown;
+        BOOL WasKeyDown;
+        BOOL IsKeyReleased;
+    };
+
 enum COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT {
         COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG	= 0,
         COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG	= ( COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG + 1 ) 
@@ -103,6 +119,7 @@ enum COREWEBVIEW2_WEB_RESOURCE_CONTEXT {
     };
 
 interface ICoreWebView2;
+interface ICoreWebView2AcceleratorKeyPressedEventArgs;
 interface ICoreWebView2AcceleratorKeyPressedEventHandler;
 interface ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler;
 interface ICoreWebView2CallDevToolsProtocolMethodCompletedHandler;
@@ -124,6 +141,7 @@ interface ICoreWebView2DocumentTitleChangedEventHandler;
 interface ICoreWebView2Environment;
 interface ICoreWebView2Environment2;
 interface ICoreWebView2Environment3;
+interface ICoreWebView2EnvironmentOptions;
 interface ICoreWebView2ExecuteScriptCompletedHandler;
 interface ICoreWebView2FocusChangedEventHandler;
 interface ICoreWebView2HistoryChangedEventHandler;
@@ -274,6 +292,31 @@ public:
   LPWSTR *value) = 0;
   virtual HRESULT STDMETHODCALLTYPE TryGetWebMessageAsString(
   LPWSTR *value) = 0;
+};
+
+MIDL_INTERFACE("9f760f8a-fb79-42be-9990-7b56900fa9c7")
+ICoreWebView2AcceleratorKeyPressedEventArgs : public IUnknown {
+public:
+  virtual  HRESULT STDMETHODCALLTYPE get_KeyEventKind(
+  COREWEBVIEW2_KEY_EVENT_KIND *keyEventKind) = 0;
+  virtual  HRESULT STDMETHODCALLTYPE get_VirtualKey(
+  UINT *virtualKey) = 0;
+  virtual  HRESULT STDMETHODCALLTYPE get_KeyEventLParam(
+  INT *lParam) = 0;
+  virtual  HRESULT STDMETHODCALLTYPE get_PhysicalKeyStatus(
+  COREWEBVIEW2_PHYSICAL_KEY_STATUS *physicalKeyStatus) = 0;
+  virtual  HRESULT STDMETHODCALLTYPE get_Handled(
+  BOOL *handled) = 0;
+  virtual  HRESULT STDMETHODCALLTYPE put_Handled(
+  BOOL handled) = 0;
+};
+
+MIDL_INTERFACE("b29c7e28-fa79-41a8-8e44-65811c76dcb2")
+ICoreWebView2AcceleratorKeyPressedEventHandler : public IUnknown {
+public:
+  virtual HRESULT STDMETHODCALLTYPE Invoke(
+  ICoreWebView2Controller *sender,
+  ICoreWebView2AcceleratorKeyPressedEventArgs *args) = 0;
 };
 
 MIDL_INTERFACE("4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d")

@@ -5,6 +5,9 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 
 #include <windows.h>
 #include <windowsx.h>
@@ -516,7 +519,8 @@ struct WindowSites {
   bool hasClip = false;
   std::vector<RECT> coveredPhys;
   bool pressed = false;
-  HHOOK getMsgHook = nullptr;
+  bool trackingMouse = false;
+  HWND inputHwnd = nullptr;
   UINT_PTR nextTimerOffset = 1;
 
   double dpiScale() const {
@@ -547,15 +551,15 @@ struct WindowSites {
   void createSiteController(const std::shared_ptr<Site> &site);
   void sync(const JsonVal &msg);
   void activate(const std::shared_ptr<Site> &site);
-  bool handleHookedMsg(MSG *msg);
+  void ensureInputWindow();
+  void updateInputWindow();
+  LRESULT handleInputMsg(HWND h, UINT msg, WPARAM wParam, LPARAM lParam);
   void handleTimer(UINT_PTR timerId);
   void destroy();
 };
 
 std::mutex g_mu;
 std::unordered_map<HWND, WindowSites *> g_windows;
-// Thread-local active window for WH_GETMESSAGE hook (runs on the UI thread).
-thread_local WindowSites *g_hookOwner = nullptr;
 
 // Shared WebView2 loader lookup
 CreateCoreWebView2EnvironmentWithOptionsFn loadWebView2Creator() {
@@ -927,6 +931,37 @@ void WindowSites::createSiteController(const std::shared_ptr<Site> &site) {
                 .get(),
             &tok);
 
+        // Catch Escape and Ctrl+Shift+R while keyboard focus is inside the site WebView2.
+        s->controller->add_AcceleratorKeyPressed(
+            makeHandler2<ICoreWebView2AcceleratorKeyPressedEventHandler,
+                         ICoreWebView2Controller *,
+                         ICoreWebView2AcceleratorKeyPressedEventArgs *>(
+                [weakSite](ICoreWebView2Controller *,
+                           ICoreWebView2AcceleratorKeyPressedEventArgs *args) -> HRESULT {
+                  auto st = weakSite.lock();
+                  if (!st || st->closed || !st->owner) return S_OK;
+                  if (st->owner->active.lock().get() != st.get()) return S_OK;
+                  COREWEBVIEW2_KEY_EVENT_KIND kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP;
+                  if (FAILED(args->get_KeyEventKind(&kind))) return S_OK;
+                  if (kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN &&
+                      kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) {
+                    return S_OK;
+                  }
+                  UINT vk = 0;
+                  if (FAILED(args->get_VirtualKey(&vk))) return S_OK;
+                  if (vk == VK_ESCAPE) {
+                    args->put_Handled(TRUE);
+                    st->owner->emitSimple("exit", st->id);
+                  } else if (vk == 'R' && (GetKeyState(VK_CONTROL) < 0) &&
+                             (GetKeyState(VK_SHIFT) < 0)) {
+                    args->put_Handled(TRUE);
+                    st->owner->emitSimple("reload", st->id);
+                  }
+                  return S_OK;
+                })
+                .get(),
+            &tok);
+
         // Apply initial zoomed-out scrollbar state via CDP.
         s->applyScrollbarState(true);
 
@@ -1061,6 +1096,10 @@ void WindowSites::createSiteController(const std::shared_ptr<Site> &site) {
 
         s->settle();
         s->reload();
+        if (s->owner->active.lock().get() == s.get()) {
+          s->owner->updateInputWindow();
+          s->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+        }
         return S_OK;
       });
 
@@ -1194,16 +1233,121 @@ void WindowSites::sync(const JsonVal &msg) {
     if (it != views.end()) nextActive = it->second;
   }
   activate(nextActive);
+  updateInputWindow();
 }
 
-LRESULT CALLBACK getMsgHookProc(int code, WPARAM wParam, LPARAM lParam) {
-  if (code == HC_ACTION && wParam == PM_REMOVE && g_hookOwner) {
-    MSG *msg = reinterpret_cast<MSG *>(lParam);
-    if (msg && g_hookOwner->handleHookedMsg(msg)) {
-      msg->message = WM_NULL;
-    }
+LRESULT CALLBACK inputWndProc(HWND h, UINT msg, WPARAM wParam, LPARAM lParam) {
+  if (msg == WM_NCCREATE) {
+    auto *cs = reinterpret_cast<CREATESTRUCTW *>(lParam);
+    SetWindowLongPtrW(h, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
+    return TRUE;
   }
-  return CallNextHookEx(nullptr, code, wParam, lParam);
+  auto *ws = reinterpret_cast<WindowSites *>(GetWindowLongPtrW(h, GWLP_USERDATA));
+  if (!ws) return DefWindowProcW(h, msg, wParam, lParam);
+  return ws->handleInputMsg(h, msg, wParam, lParam);
+}
+
+void WindowSites::ensureInputWindow() {
+  if (inputHwnd) return;
+  static std::once_flag regOnce;
+  std::call_once(regOnce, [] {
+    WNDCLASSW wc{};
+    wc.style = CS_DBLCLKS;
+    wc.lpfnWndProc = inputWndProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+    wc.lpszClassName = L"GlassruneSiteInput";
+    RegisterClassW(&wc);
+  });
+  // Owned nearly-invisible layered popup placed over the active site only while
+  // interacting: never triggers WS_CLIPSIBLINGS on Electrobun's container (so
+  // canvas strokes draw cleanly on top), alpha=1 stays hit-testable, and
+  // SetWindowRgn punches out covered UI rects for the cross-process main WebView2.
+  inputHwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                              L"GlassruneSiteInput", L"", WS_POPUP, 0, 0, 0, 0, hwnd, nullptr,
+                              GetModuleHandleW(nullptr), this);
+  if (inputHwnd) {
+    SetLayeredWindowAttributes(inputHwnd, 0, 1, LWA_ALPHA);
+  }
+}
+
+HWND findMainRenderWidget(HWND root) {
+  // Prefer the visible Chrome_RenderWidgetHostHWND inside Electrobun's container
+  // (or any visible one) so we never target a site composition controller's hidden HWND.
+  HWND container = FindWindowExW(root, nullptr, L"ContainerViewClass", nullptr);
+  HWND searchRoot = container ? container : root;
+  HWND found = nullptr;
+  EnumChildWindows(
+      searchRoot,
+      [](HWND child, LPARAM lp) -> BOOL {
+        wchar_t cls[64] = {};
+        if (GetClassNameW(child, cls, 64) && wcscmp(cls, L"Chrome_RenderWidgetHostHWND") == 0) {
+          RECT r{};
+          if (IsWindowVisible(child) && GetClientRect(child, &r) && r.right > 0 && r.bottom > 0) {
+            *reinterpret_cast<HWND *>(lp) = child;
+            return FALSE;
+          }
+        }
+        return TRUE;
+      },
+      reinterpret_cast<LPARAM>(&found));
+  return found;
+}
+
+void WindowSites::updateInputWindow() {
+  auto site = active.lock();
+  if (!site || site->closed || !site->compController || !IsWindowVisible(hwnd) || IsIconic(hwnd)) {
+    if (inputHwnd && IsWindow(inputHwnd)) {
+      if (GetCapture() == inputHwnd) ReleaseCapture();
+      ShowWindow(inputHwnd, SW_HIDE);
+    }
+    pressed = false;
+    trackingMouse = false;
+    return;
+  }
+  RECT visible = site->physFrame;
+  if (hasClip && !IntersectRect(&visible, &site->physFrame, &clipPhys)) {
+    visible = {0, 0, 0, 0};
+  }
+  int w = visible.right - visible.left;
+  int h = visible.bottom - visible.top;
+  if (w <= 0 || h <= 0) {
+    if (inputHwnd && IsWindow(inputHwnd)) ShowWindow(inputHwnd, SW_HIDE);
+    return;
+  }
+  ensureInputWindow();
+  if (inputHwnd && IsWindow(inputHwnd)) {
+    HRGN rgn = CreateRectRgn(0, 0, w, h);
+    if (rgn) {
+      for (const auto &cov : coveredPhys) {
+        RECT sub{};
+        if (IntersectRect(&sub, &cov, &visible)) {
+          HRGN hole = CreateRectRgn(sub.left - visible.left, sub.top - visible.top,
+                                    sub.right - visible.left, sub.bottom - visible.top);
+          if (hole) {
+            CombineRgn(rgn, rgn, hole, RGN_DIFF);
+            DeleteObject(hole);
+          }
+        }
+      }
+      // SetWindowRgn takes ownership of rgn on success.
+      if (!SetWindowRgn(inputHwnd, rgn, FALSE)) DeleteObject(rgn);
+    }
+    POINT origin{visible.left, visible.top};
+    ClientToScreen(hwnd, &origin);
+    // Keep inputHwnd immediately above hwnd without jumping above foreground apps.
+    HWND prev = GetWindow(hwnd, GW_HWNDPREV);
+    UINT flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
+    HWND insertAfter = HWND_TOP;
+    if (prev == inputHwnd) {
+      flags |= SWP_NOZORDER;
+    } else if (prev) {
+      insertAfter = prev;
+    } else if (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) {
+      insertAfter = HWND_TOPMOST;
+    }
+    SetWindowPos(inputHwnd, insertAfter, origin.x, origin.y, w, h, flags);
+  }
 }
 
 void WindowSites::activate(const std::shared_ptr<Site> &site) {
@@ -1211,25 +1355,23 @@ void WindowSites::activate(const std::shared_ptr<Site> &site) {
   if (prev.get() == site.get()) return;
   active = site;
   pressed = false;
+  trackingMouse = false;
   if (site) {
     site->settle();
+    updateInputWindow();
     if (site->controller) {
       site->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
     }
-    if (!getMsgHook) {
-      g_hookOwner = this;
-      getMsgHook = SetWindowsHookExW(WH_GETMESSAGE, getMsgHookProc, nullptr, GetCurrentThreadId());
-    }
     return;
   }
-  if (getMsgHook) {
-    UnhookWindowsHookEx(getMsgHook);
-    getMsgHook = nullptr;
-    if (g_hookOwner == this) g_hookOwner = nullptr;
+  updateInputWindow();
+  // Return keyboard focus to Electrobun's main webview so canvas shortcuts work immediately.
+  if (HWND mainWv = findMainRenderWidget(hwnd)) {
+    SetFocus(mainWv);
+  } else {
+    HWND child = GetWindow(hwnd, GW_CHILD);
+    SetFocus(child ? child : hwnd);
   }
-  // Return keyboard focus to Electrobun's main webview container.
-  HWND child = GetWindow(hwnd, GW_CHILD);
-  SetFocus(child ? child : hwnd);
 }
 
 COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS toVirtualKeys(WPARAM wParam) {
@@ -1245,128 +1387,152 @@ COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS toVirtualKeys(WPARAM wParam) {
   return static_cast<COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS>(k);
 }
 
-bool WindowSites::handleHookedMsg(MSG *msg) {
+LRESULT WindowSites::handleInputMsg(HWND h, UINT msg, WPARAM wParam, LPARAM lParam) {
   auto site = active.lock();
-  if (!site || site->closed || !site->compController) return false;
-  if (msg->hwnd && GetAncestor(msg->hwnd, GA_ROOT) != hwnd) return false;
+  if (!site || site->closed || !site->compController) {
+    return DefWindowProcW(h, msg, wParam, lParam);
+  }
 
-  if (msg->message == WM_KEYDOWN || msg->message == WM_SYSKEYDOWN) {
-    if (msg->wParam == VK_ESCAPE) {
+  if (msg == WM_SETCURSOR) {
+    if (LOWORD(lParam) == HTCLIENT) {
+      SetCursor(site->cursor ? site->cursor : LoadCursorW(nullptr, IDC_ARROW));
+      return TRUE;
+    }
+    return DefWindowProcW(h, msg, wParam, lParam);
+  }
+
+  if (msg == WM_CAPTURECHANGED) {
+    pressed = false;
+    return 0;
+  }
+
+  if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) {
+    if (wParam == VK_ESCAPE) {
       emitSimple("exit", site->id);
-      return true;
+      return 0;
     }
-    if (msg->wParam == 'R' && (GetKeyState(VK_CONTROL) < 0) && (GetKeyState(VK_SHIFT) < 0)) {
+    if (wParam == 'R' && (GetKeyState(VK_CONTROL) < 0) && (GetKeyState(VK_SHIFT) < 0)) {
       emitSimple("reload", site->id);
-      return true;
+      return 0;
     }
-    return false;
+    return DefWindowProcW(h, msg, wParam, lParam);
   }
 
-  bool isMouse = (msg->message >= WM_MOUSEFIRST && msg->message <= WM_MOUSELAST);
-  if (!isMouse) return false;
-
-  POINT pt = msg->pt;
-  ScreenToClient(hwnd, &pt);
-  RECT visible = site->physFrame;
-  if (hasClip && !IntersectRect(&visible, &site->physFrame, &clipPhys)) {
-    visible = {0, 0, 0, 0};
+  if (msg == WM_MOUSELEAVE) {
+    trackingMouse = false;
+    site->compController->SendMouseInput(COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE,
+                                         COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_NONE, 0, POINT{0, 0});
+    return 0;
   }
-  bool inside = PtInRect(&visible, pt) != FALSE;
-  if (inside) {
-    for (const auto &cov : coveredPhys) {
-      if (PtInRect(&cov, pt)) {
-        inside = false;
-        break;
+
+  if (msg == WM_MOUSEWHEEL || msg == WM_MOUSEHWHEEL) {
+    // Ctrl+wheel zooms the canvas board rather than scrolling the site.
+    if (GET_KEYSTATE_WPARAM(wParam) & MK_CONTROL) {
+      if (HWND mainWv = findMainRenderWidget(hwnd)) {
+        PostMessageW(mainWv, msg, wParam, lParam);
       }
+      return 0;
     }
+    POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+    ScreenToClient(hwnd, &pt);
+    POINT local{pt.x - site->physFrame.left, pt.y - site->physFrame.top};
+    auto kind = msg == WM_MOUSEWHEEL ? COREWEBVIEW2_MOUSE_EVENT_KIND_WHEEL
+                                     : COREWEBVIEW2_MOUSE_EVENT_KIND_HORIZONTAL_WHEEL;
+    site->compController->SendMouseInput(kind, toVirtualKeys(wParam),
+                                         static_cast<UINT32>(GET_WHEEL_DELTA_WPARAM(wParam)), local);
+    return 0;
   }
 
+  POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+  ClientToScreen(h, &pt);
+  ScreenToClient(hwnd, &pt);
   POINT local{pt.x - site->physFrame.left, pt.y - site->physFrame.top};
-  auto keys = toVirtualKeys(msg->wParam);
+  auto keys = toVirtualKeys(wParam);
   UINT32 mouseData = 0;
   COREWEBVIEW2_MOUSE_EVENT_KIND kind{};
   bool forward = false;
 
-  switch (msg->message) {
+  switch (msg) {
     case WM_MOUSEMOVE:
-      if (!inside && !pressed) return false;
+      if (!trackingMouse) {
+        TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, h, 0};
+        trackingMouse = TrackMouseEvent(&tme) != FALSE;
+      }
       kind = COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE;
       forward = true;
-      if (site->cursor) SetCursor(site->cursor);
       break;
     case WM_LBUTTONDOWN:
-      if (!inside) return false;
+      if (GetForegroundWindow() != hwnd) SetForegroundWindow(hwnd);
+      SetCapture(h);
       pressed = true;
-      if (site->controller)
+      if (site->controller) {
         site->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+      }
       kind = COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOWN;
       forward = true;
       break;
     case WM_LBUTTONUP:
-      if (!pressed && !inside) return false;
       pressed = false;
+      if (GetCapture() == h) ReleaseCapture();
       kind = COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_UP;
       forward = true;
       break;
     case WM_LBUTTONDBLCLK:
-      if (!inside) return false;
       kind = COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOUBLE_CLICK;
       forward = true;
       break;
     case WM_RBUTTONDOWN:
-      if (!inside) return false;
+      if (GetForegroundWindow() != hwnd) SetForegroundWindow(hwnd);
+      if (site->controller) {
+        site->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+      }
       kind = COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_DOWN;
       forward = true;
       break;
     case WM_RBUTTONUP:
-      if (!inside) return false;
       kind = COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_UP;
       forward = true;
       break;
+    case WM_RBUTTONDBLCLK:
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_DOUBLE_CLICK;
+      forward = true;
+      break;
     case WM_MBUTTONDOWN:
-      if (!inside) return false;
       kind = COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_DOWN;
       forward = true;
       break;
     case WM_MBUTTONUP:
-      if (!inside) return false;
       kind = COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_UP;
       forward = true;
       break;
-    case WM_MOUSEWHEEL:
-      // Ctrl+wheel zooms the canvas board rather than scrolling the site.
-      if (!inside || (GET_KEYSTATE_WPARAM(msg->wParam) & MK_CONTROL)) return false;
-      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_WHEEL;
-      mouseData = static_cast<UINT32>(GET_WHEEL_DELTA_WPARAM(msg->wParam));
-      forward = true;
-      break;
-    case WM_MOUSEHWHEEL:
-      if (!inside || (GET_KEYSTATE_WPARAM(msg->wParam) & MK_CONTROL)) return false;
-      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_HORIZONTAL_WHEEL;
-      mouseData = static_cast<UINT32>(GET_WHEEL_DELTA_WPARAM(msg->wParam));
+    case WM_MBUTTONDBLCLK:
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_DOUBLE_CLICK;
       forward = true;
       break;
     case WM_XBUTTONDOWN:
-      if (!inside) return false;
       kind = COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_DOWN;
-      mouseData = GET_XBUTTON_WPARAM(msg->wParam);
+      mouseData = GET_XBUTTON_WPARAM(wParam);
       forward = true;
       break;
     case WM_XBUTTONUP:
-      if (!inside) return false;
       kind = COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_UP;
-      mouseData = GET_XBUTTON_WPARAM(msg->wParam);
+      mouseData = GET_XBUTTON_WPARAM(wParam);
+      forward = true;
+      break;
+    case WM_XBUTTONDBLCLK:
+      kind = COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_DOUBLE_CLICK;
+      mouseData = GET_XBUTTON_WPARAM(wParam);
       forward = true;
       break;
     default:
-      return false;
+      return DefWindowProcW(h, msg, wParam, lParam);
   }
 
   if (forward) {
     site->compController->SendMouseInput(kind, keys, mouseData, local);
-    return true;
+    return 0;
   }
-  return false;
+  return DefWindowProcW(h, msg, wParam, lParam);
 }
 
 void WindowSites::handleTimer(UINT_PTR timerId) {
@@ -1380,6 +1546,10 @@ void WindowSites::handleTimer(UINT_PTR timerId) {
 
 void WindowSites::destroy() {
   activate(nullptr);
+  if (inputHwnd) {
+    if (IsWindow(inputHwnd)) DestroyWindow(inputHwnd);
+    inputHwnd = nullptr;
+  }
   pendingCreate.clear();
   for (auto &[_, site] : views) site->close();
   views.clear();
@@ -1418,6 +1588,11 @@ LRESULT CALLBACK windowSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
   if (msg == WM_TIMER && wParam >= kTimerBase) {
     ws->handleTimer(wParam);
     return 0;
+  }
+  if (msg == WM_WINDOWPOSCHANGED || msg == WM_SHOWWINDOW) {
+    LRESULT res = CallWindowProcW(orig, hwnd, msg, wParam, lParam);
+    ws->updateInputWindow();
+    return res;
   }
   if (msg == WM_NCDESTROY) {
     SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(orig));
