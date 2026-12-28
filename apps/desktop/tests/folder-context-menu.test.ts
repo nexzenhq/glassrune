@@ -17,6 +17,7 @@ function makeHandlers(): FolderContextMenuHandlers & { calls: string[] } {
 		calls,
 		onNewFile: () => calls.push("new-file"),
 		onNewFolder: () => calls.push("new-folder"),
+		onNewCanvas: () => calls.push("new-canvas"),
 		onCopyRelativePath: () => calls.push("copy-relative-path"),
 		onCopyAbsolutePath: () => calls.push("copy-absolute-path"),
 		onOpenInTerminal: () => calls.push("open-terminal"),
@@ -36,6 +37,7 @@ describe("buildFolderMenuItemsSpec", () => {
 
 		expect(summary).toEqual([
 			"new-file:New File",
+			"new-canvas:New Canvas",
 			"new-folder:New Folder",
 			"---",
 			"copy-relative-path:Copy relative path",
@@ -77,6 +79,7 @@ describe("buildFolderMenuItemsSpec", () => {
 
 		expect(handlers.calls).toEqual([
 			"new-file",
+			"new-canvas",
 			"new-folder",
 			"copy-relative-path",
 			"copy-absolute-path",

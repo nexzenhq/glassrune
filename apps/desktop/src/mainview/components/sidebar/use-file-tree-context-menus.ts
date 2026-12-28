@@ -8,6 +8,7 @@ import {
 	removePathsWithPrefix,
 } from "@/hooks/editor-api";
 import * as tauri from "@/lib/ipc";
+import { commitPendingEdits } from "@/lib/pending-edits";
 import { getWorkspaceIdentity, isCurrentWorkspaceIdentity } from "@/hooks/workspace-api";
 import { getParentDir, getRelativePath } from "@/lib/paths";
 import { duplicateFile } from "./duplicate-file";
@@ -119,6 +120,7 @@ export function useFileTreeContextMenus({
 				},
 				onDelete: () => {
 					void (async () => {
+						commitPendingEdits();
 						const openFileState = getOpenFile(entry.path);
 						if (openFileState?.isDirty) {
 							const confirmed = window.confirm(
@@ -161,6 +163,9 @@ export function useFileTreeContextMenus({
 			void showFolderContextMenu({
 				onNewFile: () => {
 					createChildEntry(entry, "file");
+				},
+				onNewCanvas: () => {
+					createChildEntry(entry, "canvas");
 				},
 				onNewFolder: () => {
 					createChildEntry(entry, "folder");

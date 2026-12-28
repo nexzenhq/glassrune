@@ -24,6 +24,10 @@ bun run dev:web  # the website, on :4321
 
 `bun run dev` and `bun run build` run Hutch scripts from `apps/desktop/hutch.config.ts`. Run `hutch electrobun prepare` in `apps/desktop` once before the first `verify`, because the Electrobun types live in the generated `.hutch/` folder.
 
+## Canvas
+
+A canvas is a plain `.excalidraw` file in your workspace, which other Excalidraw apps can open. Draw on it, add notes and images from the workspace, and paste links to put websites, YouTube videos and X posts on it. On macOS those are live: double-click one to use it. On Windows they are cards that open in the browser.
+
 ## Google Drive sync
 
 A workspace can sync both ways with a folder in Google Drive (Preferences → Google Drive). Glassrune only gets access to files it creates (`drive.file`). When a note changed on both sides, both versions are kept.

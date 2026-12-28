@@ -1,5 +1,6 @@
 import { HugeiconsIcon } from "@hugeicons/react";
-import { File02Icon } from "@hugeicons/core-free-icons";
+import { File02Icon, PaintBoardIcon } from "@hugeicons/core-free-icons";
+import { isBoardPath } from "../../../shared/board-file";
 
 // Shared file/folder glyphs used by file-tree rows and the drag ghost so they
 // stay visually identical.
@@ -39,8 +40,13 @@ export function FolderIcon({ isExpanded }: { isExpanded: boolean }) {
 	return <FolderClosedIcon />;
 }
 
-export function FileIcon() {
+export function FileIcon({ path }: { path: string }) {
 	return (
-		<HugeiconsIcon icon={File02Icon} size={16} color="currentColor" strokeWidth={1.8} />
+		<HugeiconsIcon
+			icon={isBoardPath(path) ? PaintBoardIcon : File02Icon}
+			size={16}
+			color="currentColor"
+			strokeWidth={1.8}
+		/>
 	);
 }

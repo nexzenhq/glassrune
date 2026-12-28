@@ -26,6 +26,7 @@ export default {
 		// scripts/post-wrap.ts; Electrobun only takes extensions).
 		fileAssociations: [
 			{ ext: ["md", "markdown"], name: "Markdown Document", role: "Editor" },
+			{ ext: ["excalidraw"], name: "Excalidraw Canvas", role: "Editor" },
 		],
 	},
 	release: {

@@ -36,7 +36,11 @@ export function DragGhost({
 				style={{ paddingLeft }}
 			>
 				<span className="flex w-5 shrink-0 items-center justify-center opacity-60">
-					{entry.is_dir ? <FolderIcon isExpanded={isExpanded} /> : <FileIcon />}
+					{entry.is_dir ? (
+						<FolderIcon isExpanded={isExpanded} />
+					) : (
+						<FileIcon path={entry.path} />
+					)}
 				</span>
 				<span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
 					{label}

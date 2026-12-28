@@ -7,6 +7,7 @@
 
 import { realpathSync, statSync } from "node:fs";
 import { extname } from "node:path";
+import { isBoardPath } from "../../shared/board-file";
 import type { PendingOpenPayload } from "../../shared/rpc";
 
 export type OpenTargetError =
@@ -19,15 +20,15 @@ export function openTargetErrorMessage(error: OpenTargetError): string {
 		case "notFound":
 			return `path does not exist: ${error.path}`;
 		case "unsupported":
-			return `not a directory or markdown file: ${error.path}`;
+			return `not a folder, markdown file or canvas: ${error.path}`;
 		case "io":
 			return error.message;
 	}
 }
 
-export function isMarkdown(path: string): boolean {
+function isDocument(path: string): boolean {
 	const ext = extname(path).toLowerCase();
-	return ext === ".md" || ext === ".markdown";
+	return ext === ".md" || ext === ".markdown" || isBoardPath(path);
 }
 
 function canonical(path: string): string {
@@ -49,7 +50,7 @@ function classify(path: string): PendingOpenPayload | OpenTargetError {
 		};
 	}
 	if (st.isDirectory()) return { workspace: canonical(path), file: null };
-	if (st.isFile() && isMarkdown(path)) return { workspace: null, file: canonical(path) };
+	if (st.isFile() && isDocument(path)) return { workspace: null, file: canonical(path) };
 	return { kind: "unsupported", path };
 }
 
@@ -57,7 +58,7 @@ function isError(value: PendingOpenPayload | OpenTargetError): value is OpenTarg
 	return "kind" in value;
 }
 
-/** Lenient: `null` for anything that isn't a directory or Markdown file. */
+/** Lenient: `null` for anything that isn't a directory, Markdown file or board. */
 export function resolvePath(path: string): PendingOpenPayload | null {
 	const result = classify(path);
 	return isError(result) ? null : result;

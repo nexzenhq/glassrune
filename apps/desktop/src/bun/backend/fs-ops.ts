@@ -19,6 +19,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
 import type { DirEntry, FileContent, WriteResult } from "../../mainview/types/fs";
+import { BOARD_EXTENSION, EMPTY_BOARD, isBoardPath } from "../../shared/board-file";
 import { AppError } from "./errors";
 import type { WorkspaceIgnore } from "./ignore";
 import type { WindowState } from "./window-state";
@@ -55,27 +56,30 @@ export function createdTime(path: string): number {
 	return secs(st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs);
 }
 
-function isMarkdownName(name: string): boolean {
-	return extname(name) === ".md";
+/** The files a workspace lists and indexes: notes and canvas boards. */
+export function isDocumentName(name: string): boolean {
+	return extname(name) === ".md" || isBoardPath(name);
 }
 
 /** Title from YAML frontmatter `title:`, else a leading `# ` heading, read
- *  from the first 4 KB. */
+ *  from the first 4 KB. Boards go by their file name. */
 export function extractTitle(path: string): string | null {
-	let text: string;
+	if (isBoardPath(path)) return null;
 	try {
 		const fd = openSync(path, "r");
 		try {
 			const buf = Buffer.alloc(4096);
 			const n = readSync(fd, buf, 0, 4096, 0);
-			text = utf8.decode(buf.subarray(0, n));
+			return extractTitleFromText(utf8.decode(buf.subarray(0, n)));
 		} finally {
 			closeSync(fd);
 		}
 	} catch {
 		return null;
 	}
+}
 
+export function extractTitleFromText(text: string): string | null {
 	const rest = text.startsWith("---\n")
 		? text.slice(4)
 		: text.startsWith("---\r\n")
@@ -136,7 +140,7 @@ function wrapIo<T>(run: () => T): T {
 }
 
 /** Folder-only trees count as empty (still shown, for authoring); any
- *  visible non-Markdown file makes it "other"; a Markdown file wins. */
+ *  other visible file makes it "other"; a note or a board wins. */
 function classifyDirectoryContent(
 	path: string,
 	ignore: WorkspaceIgnore | null,
@@ -145,7 +149,7 @@ function classifyDirectoryContent(
 	for (const entry of visibleEntries(path, ignore)) {
 		const entryPath = join(path, entry.name);
 		if (entry.isFile()) {
-			if (isMarkdownName(entry.name)) return "markdown";
+			if (isDocumentName(entry.name)) return "markdown";
 			content = "other";
 		} else if (entry.isDirectory()) {
 			const child = classifyDirectoryContent(entryPath, ignore);
@@ -210,12 +214,12 @@ export function readDirectory(path: string, state: ListingState | null): DirEntr
 						title: null,
 					});
 				}
-			} else if (entry.isFile() && isMarkdownName(name)) {
+			} else if (entry.isFile() && isDocumentName(name)) {
 				files.push({
 					name,
 					path: entryPath,
 					is_dir: false,
-					is_markdown: true,
+					is_markdown: !isBoardPath(name),
 					modified_at: modifiedTime(entryPath),
 					created_at: createdTime(entryPath),
 					title: extractTitle(entryPath),
@@ -253,15 +257,16 @@ export function writeFile(path: string, content: string): WriteResult {
 	});
 }
 
-/** Case-insensitive `.md` check, as Writer's `markdown_file_entry`. */
-export function markdownFileEntry(path: string): DirEntry | null {
+/** Null unless `path` is a note or a board. Any letter case, as Writer's
+ *  `markdown_file_entry`. */
+export function documentEntry(path: string): DirEntry | null {
 	const st = statOrNull(path);
-	if (!st?.isFile() || extname(path).toLowerCase() !== ".md") return null;
+	if (!st?.isFile() || !isDocumentName(path.toLowerCase())) return null;
 	return {
 		name: basename(path),
 		path,
 		is_dir: false,
-		is_markdown: true,
+		is_markdown: !isBoardPath(path),
 		modified_at: modifiedTime(path),
 		created_at: createdTime(path),
 		title: extractTitle(path),
@@ -275,7 +280,7 @@ export function readRecentFiles(
 ): DirEntry[] {
 	return state
 		.recentFilesSlice(offset, limit)
-		.map((file) => markdownFileEntry(file.path))
+		.map((file) => documentEntry(file.path))
 		.filter((entry): entry is DirEntry => entry !== null);
 }
 
@@ -289,12 +294,12 @@ function isWithin(root: string, path: string): boolean {
 export function readFileEntries(paths: string[], root: string): DirEntry[] {
 	return paths
 		.filter((path) => isWithin(root, path))
-		.map((path) => markdownFileEntry(path))
+		.map((path) => documentEntry(path))
 		.filter((entry): entry is DirEntry => entry !== null);
 }
 
 export function createFile(path: string): FileContent {
-	const defaultContent = "# ";
+	const defaultContent = isBoardPath(path) ? EMPTY_BOARD : "# ";
 	return wrapIo(() => {
 		mkdirSync(dirname(path), { recursive: true });
 		let fd: number;
@@ -339,13 +344,13 @@ export function createDirectory(path: string): DirEntry {
 	});
 }
 
-export type SidebarEntryKind = "file" | "folder";
+export type SidebarEntryKind = "file" | "canvas" | "folder";
 
 function createSidebarCandidate(candidate: string, kind: SidebarEntryKind): DirEntry {
 	if (kind === "folder") return createDirectory(candidate);
 	createFile(candidate);
-	const entry = markdownFileEntry(candidate);
-	if (!entry) throw AppError.io("Created Markdown file is unreadable");
+	const entry = documentEntry(candidate);
+	if (!entry) throw AppError.io("Created file is unreadable");
 	return entry;
 }
 
@@ -357,7 +362,7 @@ function canonical(path: string): string | null {
 	}
 }
 
-/** Create "Untitled.md" / "Untitled Folder" under `parentPath`, numbering
+/** Create "Untitled.md", "Canvas.excalidraw" or "Untitled Folder" under `parentPath`, numbering
  *  ("Untitled 2.md", ...) past existing names without overwriting. Before
  *  each attempt `guard` can reject the write (stale workspace). */
 export function createSidebarEntry(
@@ -376,8 +381,11 @@ export function createSidebarEntry(
 
 	for (let suffix = 1; ; suffix++) {
 		const numbered = (base: string) => (suffix === 1 ? base : `${base} ${suffix}`);
-		const name =
-			kind === "file" ? `${numbered("Untitled")}.md` : numbered("Untitled Folder");
+		const name = {
+			file: `${numbered("Untitled")}.md`,
+			canvas: `${numbered("Canvas")}${BOARD_EXTENSION}`,
+			folder: numbered("Untitled Folder"),
+		}[kind];
 		guard();
 		const liveRoot = canonical(workspaceRoot);
 		if (liveRoot !== root) {

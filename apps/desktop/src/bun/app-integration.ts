@@ -1,5 +1,5 @@
-// App-level macOS integrations (dock menu, Finder drops, font families),
-// backed by native/macos/app_integration.m in the same dylib as
+// App-level macOS integrations (dock menu, Finder drops, font families, live
+// sites), backed by native/macos/app_integration.m and site_views.m in the same dylib as
 // window-effects.ts.
 
 import { CString, dlopen, FFIType, JSCallback, type Pointer } from "bun:ffi";
@@ -19,6 +19,7 @@ const symbols = {
 		args: [FFIType.ptr, FFIType.function],
 		returns: FFIType.bool,
 	},
+	glassrune_install_site_views: { args: [FFIType.ptr], returns: FFIType.bool },
 } as const;
 
 type Lib = ReturnType<typeof dlopen<typeof symbols>>["symbols"];
@@ -129,4 +130,11 @@ export function installDropHandler(
 		{ args: [FFIType.ptr, FFIType.ptr], returns: FFIType.void, threadsafe: true },
 	);
 	return native.glassrune_install_drop_handler(ptr, dropCallback);
+}
+
+/** Let the page of `win` show live sites behind its boards (lib/site-views.ts). */
+export function installSiteViews(win: BrowserWindow): boolean {
+	const native = load();
+	if (!native || !win.ptr) return false;
+	return native.glassrune_install_site_views(win.ptr);
 }

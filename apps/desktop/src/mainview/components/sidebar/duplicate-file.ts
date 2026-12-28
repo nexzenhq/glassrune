@@ -2,6 +2,7 @@ import * as tauri from "@/lib/ipc";
 import { getOpenFile } from "@/hooks/editor-api";
 import { serializeDocument } from "@/lib/frontmatter";
 import { getFileStem } from "@/lib/paths";
+import { commitPendingEdits } from "@/lib/pending-edits";
 
 const COPY_SUFFIX = " copy";
 
@@ -57,6 +58,7 @@ async function resolveDuplicatePath(sourcePath: string): Promise<string> {
 export async function duplicateFile(sourcePath: string): Promise<string> {
 	const targetPath = await resolveDuplicatePath(sourcePath);
 
+	commitPendingEdits();
 	const openFile = getOpenFile(sourcePath);
 	let content: string;
 

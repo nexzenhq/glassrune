@@ -1,7 +1,9 @@
+import { lazy, Suspense } from "react";
 import { EditorPane } from "../editor-pane";
 import { DocumentFooter } from "../document-footer";
 import { NewTabPage } from "../new-tab-page";
 import { SettingsPanel } from "@/components/settings-panel";
+import { isBoardPath } from "../../../../shared/board-file";
 import type { Location } from "./index";
 import type { FileLocation } from "./file";
 import type { LauncherLocation } from "./launcher";
@@ -23,18 +25,29 @@ import type { PageKindView } from "./types";
 // definition.
 // Page-kind view registry: exports the pageKindView resolver alongside the file-tab adapter component; not a Fast-Refresh component surface.
 // eslint-disable-next-line react-doctor/only-export-components
+// Excalidraw is larger than the rest of the app, so it loads with the first board.
+const CanvasPane = lazy(() => import("@/components/canvas/canvas-pane"));
+
 const FileTabBody = ({
 	location,
 	isActive,
 }: {
 	location: FileLocation;
 	isActive: boolean;
-}) => <EditorPane path={location.path} isActive={isActive} />;
+}) =>
+	isBoardPath(location.path) ? (
+		<Suspense>
+			<CanvasPane path={location.path} isActive={isActive} />
+		</Suspense>
+	) : (
+		<EditorPane path={location.path} isActive={isActive} />
+	);
 
 const views = {
 	file: {
 		Component: FileTabBody,
-		renderFooter: (l) => <DocumentFooter filePath={l.path} />,
+		renderFooter: (l) =>
+			isBoardPath(l.path) ? null : <DocumentFooter filePath={l.path} />,
 	} satisfies PageKindView<FileLocation>,
 	launcher: {
 		Component: NewTabPage,

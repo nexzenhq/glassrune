@@ -46,6 +46,7 @@ function makeState(
 					foldersFirst: true,
 					onNewFile: () => calls.push("new-file"),
 					onNewFolder: () => calls.push("new-folder"),
+					onNewCanvas: () => calls.push("new-canvas"),
 					onOpenInTerminal: () => calls.push("open-terminal"),
 					onOpenInFileManager: () => calls.push("open-file-manager"),
 					onSortModeChange: (mode) => calls.push(`sort:${mode}`),
@@ -63,6 +64,7 @@ describe("buildSidebarSurfaceMenuItemsSpec", () => {
 
 		expect(spec.map(describeEntry)).toEqual([
 			"item:new-file:New File",
+			"item:new-canvas:New Canvas",
 			"item:new-folder:New Folder",
 			"---",
 			"item:open-terminal:Open in Terminal",
@@ -156,6 +158,7 @@ describe("buildSidebarSurfaceMenuItemsSpec", () => {
 
 		expect(state.calls).toEqual([
 			"new-file",
+			"new-canvas",
 			"new-folder",
 			"open-terminal",
 			"open-file-manager",

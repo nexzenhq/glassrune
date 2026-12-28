@@ -41,10 +41,14 @@ import { getFileName, getFileStem, getParentDir } from "@/lib/paths";
 import { detectPlatform } from "@/lib/platform";
 import * as tauri from "@/lib/ipc";
 import type { RecentFile } from "@/lib/ipc";
+import { createBoard } from "@/lib/boards";
+import { showEditorNotice } from "@/components/editor-area/editor-notice-store";
+import { isBoardPath } from "../../../shared/board-file";
 
 function toCreatePath(root: string, rawName: string) {
 	const trimmed = rawName.trim();
-	const fileName = trimmed.endsWith(".md") ? trimmed : `${trimmed}.md`;
+	const hasExtension = trimmed.endsWith(".md") || isBoardPath(trimmed);
+	const fileName = hasExtension ? trimmed : `${trimmed}.md`;
 	return `${root}/${fileName}`;
 }
 
@@ -116,6 +120,18 @@ export function CommandPalette() {
 		})();
 	}
 
+	async function handleCreateBoard(dir: string) {
+		close();
+		try {
+			const path = await createBoard(dir);
+			await (isCompactFileMode ? openStandaloneFile(path) : openFile(path));
+		} catch (error) {
+			showEditorNotice(
+				`Could not create the canvas: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+	}
+
 	async function handleOpenWorkspace() {
 		const picked = await tauri.pickWorkspace();
 		if (picked) {
@@ -147,6 +163,12 @@ export function CommandPalette() {
 			label: "Create New File",
 			description: "Command",
 			run: () => openCommandPalette("create-file"),
+		},
+		createBaseDir && {
+			id: "new-canvas",
+			label: "Create New Canvas",
+			description: "Command",
+			run: () => void handleCreateBoard(createBaseDir),
 		},
 		root &&
 			activeFilePath && {

@@ -8,6 +8,7 @@ import {
 	type TitleSource,
 } from "@/lib/frontmatter";
 import { getDocumentStats, type DocumentStats } from "@/lib/document-stats";
+import { hasPendingEdits } from "@/lib/pending-edits";
 import { cancelSave, scheduleSave, registerSaveStore } from "@/lib/save";
 import {
 	locationBehavior,
@@ -17,8 +18,11 @@ import {
 	type Location,
 	type SerializedLocation,
 } from "@/components/editor-area/page-kinds";
+import { isBoardPath } from "../../shared/board-file";
 
 export interface OpenFile {
+	/** Stays the same when the file is renamed. */
+	id: number;
 	path: string;
 	frontmatter: string | null;
 	content: string;
@@ -126,8 +130,12 @@ export function createSettingsTab(id = createTabId()): Tab {
 
 const EMPTY_STATS: DocumentStats = { words: 0, characters: 0, paragraphs: 0 };
 
+let fileSequence = 0;
+
 function createLoadingFile(path: string): OpenFile {
+	fileSequence += 1;
 	return {
+		id: fileSequence,
 		path,
 		frontmatter: null,
 		content: "",
@@ -175,11 +183,14 @@ function scheduleStatsRefresh(path: string, set: EditorStateSetter) {
 	);
 }
 
-function withDerived<T extends { frontmatter: string | null; content: string }>(file: T) {
+function withDerived<
+	T extends { path: string; frontmatter: string | null; content: string },
+>(file: T) {
 	return {
 		...file,
 		displayDate: getFrontmatterDisplayDate(file.frontmatter),
-		stats: getDocumentStats(file.content),
+		// Counting the words in a board's JSON is slow and means nothing.
+		stats: isBoardPath(file.path) ? EMPTY_STATS : getDocumentStats(file.content),
 	};
 }
 
@@ -229,7 +240,7 @@ function maybePruneFiles(
 	for (const path of candidatePaths) {
 		if (referenced.has(path)) continue;
 		const file = (files ?? state.openFiles).get(path);
-		if (!file || file.isDirty) continue;
+		if (!file || file.isDirty || hasPendingEdits(path)) continue;
 		cancelSave(path);
 		if (!files) files = new Map(state.openFiles);
 		files.delete(path);
@@ -1153,7 +1164,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 			return { openFiles: files };
 		});
 
-		scheduleStatsRefresh(path, set as EditorStateSetter);
+		if (!isBoardPath(path)) scheduleStatsRefresh(path, set as EditorStateSetter);
 		scheduleSave(path);
 	},
 

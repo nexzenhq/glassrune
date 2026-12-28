@@ -1,4 +1,5 @@
-import { getFileName } from "@/lib/paths";
+import { getFileName, getFileStem } from "@/lib/paths";
+import { isBoardPath } from "../../../../shared/board-file";
 import { definePageKind } from "./types";
 
 export type FileLocation = { kind: "file"; path: string };
@@ -7,7 +8,7 @@ export type FileLocation = { kind: "file"; path: string };
 // registered in `./views` so the data layer never imports the editor UI.
 export const fileKind = definePageKind<"file", FileLocation>({
 	kind: "file",
-	title: (l) => getFileName(l.path),
+	title: (l) => (isBoardPath(l.path) ? getFileStem(l.path) : getFileName(l.path)),
 	description: "Open file",
 	keepAlive: true,
 	supportsFileContextMenu: true,

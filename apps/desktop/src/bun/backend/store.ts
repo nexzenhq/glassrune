@@ -11,10 +11,10 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { extname, join } from "node:path";
+import { join } from "node:path";
 import type { RecentFile, SessionData, SessionTabData } from "../../shared/rpc";
 import { AppError } from "./errors";
-import { markdownFileEntry } from "./fs-ops";
+import { documentEntry, isDocumentName } from "./fs-ops";
 
 const MAX_RECENT_FILES = 30;
 const MAX_RECENT_WORKSPACES = 10;
@@ -89,15 +89,15 @@ export class AppDataStore {
 		writeAtomic(this.path("recent_files.json"), pretty(recents));
 	}
 
-	/** Non-Markdown and missing paths are ignored, as in Writer. */
+	/** Missing paths and files the app does not open are ignored. */
 	recordRecentFile(path: string, now = Math.floor(Date.now() / 1000)) {
-		let isMd = false;
+		let isDocument = false;
 		try {
-			isMd = statSync(path).isFile() && extname(path).toLowerCase() === ".md";
+			isDocument = statSync(path).isFile() && isDocumentName(path.toLowerCase());
 		} catch {
-			isMd = false;
+			isDocument = false;
 		}
-		if (!isMd) return;
+		if (!isDocument) return;
 		let canonical = path;
 		try {
 			canonical = realpathSync(path);
@@ -119,7 +119,7 @@ export class AppDataStore {
 		const max = Math.max(1, limit ?? MAX_RECENT_FILES);
 		const out: RecentFile[] = [];
 		for (const entry of this.loadRecentFiles()) {
-			const file = markdownFileEntry(entry.path);
+			const file = documentEntry(entry.path);
 			if (!file) continue;
 			out.push({
 				path: file.path,

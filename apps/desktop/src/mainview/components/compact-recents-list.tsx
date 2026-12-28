@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Cancel01Icon, File02Icon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import { FileIcon } from "@/components/sidebar/file-tree-icons";
 import { Button } from "@/components/ui/button";
 import { useGlobalRecentFiles } from "@/hooks/use-global-recent-files";
 import { useActiveFilePath } from "@/hooks/use-tabs";
@@ -87,12 +88,7 @@ function RecentFileRow({ entry, isActive, onOpen, onRemove }: RecentFileRowProps
 					className="flex w-5 shrink-0 items-center justify-center text-[var(--text-icon-muted)] antialiased"
 					aria-hidden="true"
 				>
-					<HugeiconsIcon
-						icon={File02Icon}
-						size={16}
-						color="currentColor"
-						strokeWidth={1.8}
-					/>
+					<FileIcon path={entry.path} />
 				</span>
 				<span className="flex min-w-0 flex-col">
 					<span className="overflow-hidden text-[13px] leading-[1.2] text-ellipsis whitespace-nowrap text-[var(--fg-base)]">

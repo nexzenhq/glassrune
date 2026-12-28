@@ -172,8 +172,11 @@ function WorkspaceLayout({ showWelcome }: { showWelcome: boolean }) {
 						/>
 					)}
 
-					<div className="relative min-w-0 flex-1 bg-bg">
-						{showWelcome ? <WelcomeScreen /> : <EditorArea />}
+					<div className="relative min-w-0 flex-1">
+						<div className="absolute inset-0 bg-bg" data-window-tint />
+						<div className="relative h-full">
+							{showWelcome ? <WelcomeScreen /> : <EditorArea />}
+						</div>
 					</div>
 				</div>
 			</div>

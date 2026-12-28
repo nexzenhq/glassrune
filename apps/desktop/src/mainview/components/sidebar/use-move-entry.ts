@@ -30,7 +30,7 @@ export function useMoveEntry() {
 	// refresh the affected directories. `newPath` may differ from `entry.path` in
 	// its name (rename) or its parent (move) — the handling is identical.
 	const applyPathChange = useCallback(
-		async (entry: DirEntry, newPath: string): Promise<void> => {
+		async (entry: Pick<DirEntry, "path" | "is_dir">, newPath: string): Promise<void> => {
 			await tauri.renameEntry(entry.path, newPath);
 			if (entry.is_dir) {
 				rewritePathPrefix(entry.path, newPath);

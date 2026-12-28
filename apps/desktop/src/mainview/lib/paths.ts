@@ -1,3 +1,5 @@
+import { isBoardPath } from "../../shared/board-file";
+
 export function getFileExtension(path: string): string {
 	const lastDot = path.lastIndexOf(".");
 	const lastSlash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
@@ -151,9 +153,10 @@ export async function resolveLinkTarget(
 	const resolvedPath = resolvePath(getParentDir(currentFilePath), decodedTarget);
 
 	const extension = getFileExtension(resolvedPath).toLowerCase();
-	const isMarkdown = extension === "md" || extension === "markdown";
+	const isDocument =
+		extension === "md" || extension === "markdown" || isBoardPath(resolvedPath);
 
-	if (isMarkdown && (!workspaceRoot || isPathInsideRoot(resolvedPath, workspaceRoot))) {
+	if (isDocument && (!workspaceRoot || isPathInsideRoot(resolvedPath, workspaceRoot))) {
 		return { kind: "internal", path: resolvedPath, ...(anchor ? { anchor } : {}) };
 	}
 
@@ -228,4 +231,13 @@ export function resolveImagePath(imageSrc: string, markdownDir: string): string 
 	const localSrc = decodeLinkPath(normalizedSrc);
 	if (localSrc.startsWith("/")) return localSrc;
 	return `${markdownDir.replace(/\/$/, "")}/${localSrc}`;
+}
+
+/** A link to `path` for a file at `fromPath`, like `../Notes/My%20note.md`. */
+export function getRelativeLink(fromPath: string, path: string): string {
+	const from = normalizePath(getParentDir(fromPath)).split("/");
+	const to = normalizePath(path).split("/");
+	const shared = to.findIndex((part, index) => part !== from[index]);
+	const up = from.slice(shared).map(() => "..");
+	return [...up, ...to.slice(shared).map(encodeURIComponent)].join("/");
 }

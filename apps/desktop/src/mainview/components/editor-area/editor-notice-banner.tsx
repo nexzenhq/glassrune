@@ -1,24 +1,35 @@
+import { Button } from "@/components/ui/button";
 import { dismissEditorNotice, useEditorNoticeStore } from "./editor-notice-store";
 
 export function EditorNoticeBanner() {
 	const message = useEditorNoticeStore((s) => s.message);
+	const action = useEditorNoticeStore((s) => s.action);
 	if (!message) return null;
 	return (
-		<button
-			type="button"
-			onClick={dismissEditorNotice}
-			className="pointer-events-auto absolute top-6 left-1/2 z-30 max-w-[90%] -translate-x-1/2 cursor-pointer rounded-lg border-0 px-3 py-2 text-left text-[13px]"
-			style={{
-				background: "var(--surface-card)",
-				backdropFilter: "blur(8px)",
-				WebkitBackdropFilter: "blur(8px)",
-				border: "1px solid var(--line-subtler)",
-				boxShadow: "0 8px 24px rgba(0, 0, 0, 0.18)",
-				color: "var(--text-secondary)",
-				letterSpacing: "-0.01em",
-			}}
+		<output
+			data-over-sites
+			className="surface-card pointer-events-auto absolute top-[var(--chrome-height)] left-1/2 z-30 flex max-w-[90%] -translate-x-1/2 items-center text-[13px] text-[var(--text-secondary)]"
 		>
-			{message}
-		</button>
+			<button
+				type="button"
+				onClick={dismissEditorNotice}
+				className="cursor-pointer border-0 px-3 py-2 text-left"
+			>
+				{message}
+			</button>
+			{action && (
+				<Button
+					variant="text"
+					size="inline"
+					className="mr-3 font-medium text-[var(--accent)]"
+					onClick={() => {
+						dismissEditorNotice();
+						action.run();
+					}}
+				>
+					{action.label}
+				</Button>
+			)}
+		</output>
 	);
 }

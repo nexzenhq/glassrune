@@ -1,5 +1,6 @@
 import { getFileStem, getParentDir, normalizePath } from "./paths";
 import type { SearchResult } from "@/types/fs";
+import { isBoardPath } from "../../shared/board-file";
 
 export type WikiLinkTarget = { kind: "internal"; path: string } | { kind: "unresolved" };
 export interface ParsedWikiLink {
@@ -81,7 +82,8 @@ export function normalizeWikiTarget(raw: string): string {
  *
  * - If the target contains `/`, treat it as a workspace-relative path (without extension).
  * - Otherwise, treat it as a stem lookup across the workspace.
- *   Resolves only when exactly one markdown file matches the stem.
+ *   Resolves only when exactly one note matches the stem, or no note and
+ *   exactly one canvas.
  */
 export async function resolveWikiLink(
 	raw: string,
@@ -99,7 +101,9 @@ export async function resolveWikiLink(
 
 	if (target.includes("/")) {
 		const basePath = normalizePath(`${workspaceRoot.replace(/\/$/, "")}/${target}`);
-		const candidatePaths = [`${basePath}.md`, `${basePath}.markdown`];
+		const candidatePaths = isBoardPath(basePath)
+			? [basePath]
+			: [`${basePath}.md`, `${basePath}.markdown`];
 		const existence = await Promise.all(candidatePaths.map((path) => fileExists(path)));
 		const matchIndex = existence.findIndex(Boolean);
 		if (matchIndex !== -1) {
@@ -111,12 +115,17 @@ export async function resolveWikiLink(
 	// Stem lookup: find all files whose stem matches (case-insensitive)
 	const results = await fuzzySearch(target, 50);
 	const targetLower = target.toLowerCase();
-	const exactMatches = results.filter(
-		(r) => getFileStem(r.filename).toLowerCase() === targetLower,
-	);
+	const exactMatches = results.filter(({ filename }) => {
+		// A canvas's own name tells it from a note with the same stem.
+		const name = isBoardPath(target) ? filename : getFileStem(filename);
+		return name.toLowerCase() === targetLower;
+	});
 
-	if (exactMatches.length === 1) {
-		return { kind: "internal", path: exactMatches[0].path };
+	const notes = exactMatches.filter((r) => !isBoardPath(r.path));
+	const matches = notes.length > 0 ? notes : exactMatches;
+
+	if (matches.length === 1) {
+		return { kind: "internal", path: matches[0].path };
 	}
 
 	return { kind: "unresolved" };

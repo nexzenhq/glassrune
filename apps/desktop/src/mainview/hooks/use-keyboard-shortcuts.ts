@@ -18,6 +18,11 @@ function isEditableTargetFocused(): boolean {
 	return active.closest(".cm-editor") !== null;
 }
 
+/** A canvas zooms and nudges with the same keys. */
+function isCanvasFocused(): boolean {
+	return document.activeElement?.closest(".glassrune-canvas") != null;
+}
+
 export function useKeyboardShortcuts() {
 	useEffect(() => {
 		function handleKeyDown(e: KeyboardEvent) {
@@ -44,7 +49,8 @@ export function useKeyboardShortcuts() {
 				e.altKey &&
 				!e.shiftKey &&
 				e.key === "ArrowLeft" &&
-				!isEditableTargetFocused()
+				!isEditableTargetFocused() &&
+				!isCanvasFocused()
 			) {
 				e.preventDefault();
 				void navigateBack();
@@ -55,7 +61,8 @@ export function useKeyboardShortcuts() {
 				e.altKey &&
 				!e.shiftKey &&
 				e.key === "ArrowRight" &&
-				!isEditableTargetFocused()
+				!isEditableTargetFocused() &&
+				!isCanvasFocused()
 			) {
 				e.preventDefault();
 				void navigateForward();
@@ -146,7 +153,7 @@ export function useKeyboardShortcuts() {
 			// actual size. Editor text zoom (a percent on top of Font Size), so it
 			// needs no workspace and compact windows take it too. Alt chords are
 			// left alone: Cmd+Alt+0 is the editor's "strip heading".
-			if (mod && !e.altKey) {
+			if (mod && !e.altKey && !isCanvasFocused()) {
 				if (e.key === "=" || e.key === "+" || e.code === "NumpadAdd") {
 					e.preventDefault();
 					zoomIn();

@@ -206,7 +206,7 @@ describe("file operations", () => {
 	});
 
 	test("sidebar entry kinds match the shared contract", () => {
-		expect(Object.keys(sidebarEntryKinds).sort()).toEqual(["file", "folder"]);
+		expect(Object.keys(sidebarEntryKinds).sort()).toEqual(["canvas", "file", "folder"]);
 	});
 
 	test("create_sidebar_entry rejects a stale workspace before mutating", () => {
