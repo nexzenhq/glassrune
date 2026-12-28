@@ -1,7 +1,4 @@
-/**
- * Trims Excalidraw at build time, so the app ships only what a canvas uses and
- * never asks a CDN for anything.
- */
+/** Trims Excalidraw at build time and bundles its fonts locally (no CDN). */
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -11,12 +8,11 @@ const packageDir = path.resolve(
 	path.dirname(createRequire(import.meta.url).resolve("@excalidraw/excalidraw")),
 	"../..",
 );
-
-/** See `EXCALIDRAW_ASSET_PATH` in `lib/canvas/asset-path.ts`. */
 const FONTS_URL = "assets/excalidraw/fonts";
-
-/** Xiaolai (Chinese handwriting) is 12 MB; the system font stands in for it. */
+/** Xiaolai (Chinese handwriting) is 12 MB; system font stands in. */
 const SKIPPED_FONTS = new Set(["Xiaolai"]);
+const CDN_FALLBACK = /\b\w+\.push\(new URL\(\w+,\s*[\w$]+\.ASSETS_FALLBACK_URL\)\)/;
+const EMPTY_MODULE = "\0glassrune-excalidraw-empty";
 
 const fontFiles = () => {
 	const fontsDir = path.join(packageDir, "dist/prod/fonts");
@@ -30,10 +26,6 @@ const fontFiles = () => {
 		);
 };
 
-/** `r.push(new URL(n,X.ASSETS_FALLBACK_URL))`, the esm.sh font fallback. */
-const CDN_FALLBACK = /\b\w+\.push\(new URL\(\w+,\s*[\w$]+\.ASSETS_FALLBACK_URL\)\)/;
-const EMPTY_MODULE = "\0glassrune-excalidraw-empty";
-
 export const excalidraw = (): Plugin[] => {
 	let removedFallback = false;
 	return [
@@ -43,11 +35,11 @@ export const excalidraw = (): Plugin[] => {
 				const sources = new Map(
 					fontFiles().map(({ url, source }) => [`/${url}`, source]),
 				);
-				server.middlewares.use((request, response, next) => {
-					const source = sources.get(request.url?.split("?")[0] ?? "");
+				server.middlewares.use((req, res, next) => {
+					const source = sources.get(req.url?.split("?")[0] ?? "");
 					if (!source) return next();
-					response.setHeader("Content-Type", "font/woff2");
-					response.end(readFileSync(source));
+					res.setHeader("Content-Type", "font/woff2");
+					res.end(readFileSync(source));
 				});
 			},
 			generateBundle() {
@@ -68,17 +60,17 @@ export const excalidraw = (): Plugin[] => {
 				)
 					return EMPTY_MODULE;
 			},
-			load(id) {
-				if (id === EMPTY_MODULE) return "export default {};";
-			},
+			load: (id) => (id === EMPTY_MODULE ? "export default {};" : undefined),
 			transform(code, id) {
-				if (!id.includes("@excalidraw/excalidraw/dist")) return;
-				if (!code.includes("ASSETS_FALLBACK_URL")) return;
-				const withoutFallback = code.replace(CDN_FALLBACK, "void 0");
-				if (withoutFallback === code)
-					this.error("Excalidraw's CDN font fallback changed; update the plugin.");
+				if (
+					!id.includes("@excalidraw/excalidraw/dist") ||
+					!code.includes("ASSETS_FALLBACK_URL")
+				)
+					return;
+				const next = code.replace(CDN_FALLBACK, "void 0");
+				if (next === code) this.error("Excalidraw's CDN font fallback changed.");
 				removedFallback = true;
-				return { code: withoutFallback, map: null };
+				return { code: next, map: null };
 			},
 			buildEnd(error) {
 				if (!error && !removedFallback)

@@ -27,17 +27,14 @@ import { useRefreshDirectory, useRemovePinnedFile } from "@/hooks/use-file-tree"
 import { useActiveFilePath } from "@/hooks/use-tabs";
 import { useWorkspaceRoot } from "@/hooks/use-workspace";
 import { createBoard, deleteBoard } from "@/lib/boards";
-import { useBoard } from "@/lib/canvas/board-store";
-import type { LibraryNote } from "@/lib/canvas/controller-types";
+import { useBoard, type LibraryNote } from "@/lib/canvas/board-store";
 import { fileExists, readBoardLibrary } from "@/lib/ipc";
 import { getFileStem, getParentDir } from "@/lib/paths";
 import { flushSaves } from "@/lib/save";
 import { cn } from "@/lib/utils";
 import type { BoardLibrary } from "../../../shared/rpc";
 import { BOARD_EXTENSION, isBoardPath } from "../../../shared/board-file";
-import { BarButton, BarIcon } from "./bar-button";
-import { CustomColor, Swatch } from "./swatch";
-import { useReturnFocus } from "./use-return-focus";
+import { BarButton, BarIcon, CustomColor, Swatch, useReturnFocus } from "./bar-ui";
 
 const BACKGROUNDS = [
 	["transparent", "Glass"],
@@ -49,28 +46,19 @@ const BACKGROUNDS = [
 	["#e9ecef", "Dark gray"],
 ] as const;
 
-const toTagGroups = (notes: readonly LibraryNote[]) => {
-	const groups = new Map<string, LibraryNote[]>();
-	for (const note of notes)
-		for (const tag of note.tags) groups.set(tag, [...(groups.get(tag) ?? []), note]);
-	return [...groups].toSorted(([a], [b]) => a.localeCompare(b));
-};
-
-/** Unlike a tag, a file's name can't have these in it. */
-const toFileName = (text: string) => text.replace(/[/\\:*?"<>|]/g, "-");
-
 const tryTo = (what: string, action: () => Promise<void>) =>
 	void action().catch((cause: unknown) => {
 		console.error(`Could not ${what}.`, cause);
-		const reason = cause instanceof Error ? cause.message : String(cause);
-		showEditorNotice(`Couldn't ${what}. ${reason}`);
+		showEditorNotice(
+			`Couldn't ${what}. ${cause instanceof Error ? cause.message : String(cause)}`,
+		);
 	});
 
-/** Switches, makes, renames, colors, copies and deletes boards. */
+/** Switches, creates, renames, colors, duplicates and trashes boards. */
 export function BoardMenu() {
 	const root = useWorkspaceRoot();
 	const path = useActiveFilePath() ?? "";
-	const controller = useBoard((board) => board.controller);
+	const controller = useBoard((b) => b.controller);
 	const returnFocus = useReturnFocus();
 	const [library, setLibrary] = useState<BoardLibrary>();
 	const refreshDirectory = useRefreshDirectory();
@@ -79,11 +67,17 @@ export function BoardMenu() {
 	const name = isBoardPath(path) ? getFileStem(path) : "Canvas";
 	const folder = getParentDir(path);
 	const boards = library?.boards ?? [];
-
-	const loadLibrary = () => {
-		if (root)
-			tryTo("list the canvases", async () => setLibrary(await readBoardLibrary()));
-	};
+	const tagGroups = (() => {
+		const map = new Map<string, LibraryNote[]>();
+		for (const note of library?.notes ?? []) {
+			for (const tag of note.tags) {
+				const list = map.get(tag);
+				if (list) list.push(note);
+				else map.set(tag, [note]);
+			}
+		}
+		return [...map].toSorted(([a], [b]) => a.localeCompare(b));
+	})();
 
 	const handleNew = (options?: Parameters<typeof createBoard>[1]) =>
 		tryTo("make a canvas", async () => {
@@ -92,28 +86,8 @@ export function BoardMenu() {
 			await navigateToFile(created);
 		});
 
-	const handleRename = () =>
-		tryTo("rename this canvas", async () => {
-			const next = window.prompt("Rename canvas", name)?.trim();
-			if (!next || next === name) return;
-			const newPath = `${folder}/${next}${BOARD_EXTENSION}`;
-			if (await fileExists(newPath)) {
-				showEditorNotice(`There already is a file named "${next}".`);
-				return;
-			}
-			await applyPathChange({ path, is_dir: false }, newPath);
-		});
-
-	const handleDuplicate = () =>
-		tryTo("duplicate this canvas", async () => {
-			const copy = await duplicateFile(path);
-			await refreshDirectory(folder);
-			await navigateToFile(copy);
-		});
-
 	const handleDelete = () =>
 		tryTo("delete this canvas", async () => {
-			// What was just drawn must be in the file that undo brings back.
 			await flushSaves();
 			if (getOpenFile(path)?.isDirty) {
 				showEditorNotice("This canvas couldn't be saved, so it wasn't deleted.");
@@ -135,12 +109,17 @@ export function BoardMenu() {
 		});
 
 	return (
-		<Menu>
+		<Menu
+			onOpenChange={(open) => {
+				if (!open) setLibrary(undefined);
+				else if (root)
+					tryTo("list the canvases", async () =>
+						setLibrary(await readBoardLibrary(false)),
+					);
+			}}
+		>
 			<MenuTrigger
 				disabled={!controller}
-				// Before it opens, so the list doesn't move what is about to be clicked.
-				onPointerEnter={loadLibrary}
-				onFocus={loadLibrary}
 				render={<BarButton label="Canvas menu" className="max-w-40" />}
 			>
 				<BarIcon icon={PaintBoardIcon} />
@@ -169,17 +148,66 @@ export function BoardMenu() {
 							<BarIcon icon={FileAddIcon} />
 							New canvas
 						</MenuItem>
-						<TagMenu
-							notes={library?.notes ?? []}
-							onPick={(tag, notes) => handleNew({ name: toFileName(tag), notes })}
-						/>
+						{tagGroups.length > 0 && (
+							<MenuSub>
+								<MenuSubTrigger>
+									<BarIcon icon={TagsIcon} />
+									New canvas from tag
+								</MenuSubTrigger>
+								<MenuContent side="right" className="max-h-[50svh]">
+									{tagGroups.map(([tag, tagged]) => (
+										<MenuItem
+											key={tag}
+											onClick={() =>
+												handleNew({
+													name: tag.replace(/[/\\:*?"<>|]/g, "-"),
+													notes: tagged,
+												})
+											}
+										>
+											<span className="max-w-48 truncate">{tag}</span>
+											<span className="ml-auto pl-4 text-[11px] text-[var(--text-muted)]">
+												{tagged.length}
+											</span>
+										</MenuItem>
+									))}
+								</MenuContent>
+							</MenuSub>
+						)}
 						<MenuSeparator />
-						<MenuItem onClick={handleRename}>
+						<MenuItem
+							onClick={() =>
+								tryTo("rename this canvas", async () => {
+									const next = window.prompt("Rename canvas", name)?.trim();
+									if (!next || next === name) return;
+									const newPath = `${folder}/${next}${BOARD_EXTENSION}`;
+									if (await fileExists(newPath))
+										return showEditorNotice(`There already is a file named "${next}".`);
+									await applyPathChange({ path, is_dir: false }, newPath);
+								})
+							}
+						>
 							<BarIcon icon={PencilEdit01Icon} />
 							Rename...
 						</MenuItem>
-						<BackgroundMenu />
-						<MenuItem onClick={handleDuplicate}>
+						<MenuSub>
+							<MenuSubTrigger>
+								<BarIcon icon={PaletteIcon} />
+								Background
+							</MenuSubTrigger>
+							<MenuContent side="right">
+								<BackgroundPicker />
+							</MenuContent>
+						</MenuSub>
+						<MenuItem
+							onClick={() =>
+								tryTo("duplicate this canvas", async () => {
+									const copy = await duplicateFile(path);
+									await refreshDirectory(folder);
+									await navigateToFile(copy);
+								})
+							}
+						>
 							<BarIcon icon={Copy01Icon} />
 							Duplicate
 						</MenuItem>
@@ -196,49 +224,9 @@ export function BoardMenu() {
 	);
 }
 
-interface TagMenuProps {
-	notes: readonly LibraryNote[];
-	onPick: (tag: string, notes: LibraryNote[]) => void;
-}
-
-const TagMenu = ({ notes, onPick }: TagMenuProps) => {
-	const groups = toTagGroups(notes);
-	if (groups.length === 0) return null;
-	return (
-		<MenuSub>
-			<MenuSubTrigger>
-				<BarIcon icon={TagsIcon} />
-				New canvas from tag
-			</MenuSubTrigger>
-			<MenuContent side="right" className="max-h-[50svh]">
-				{groups.map(([tag, tagged]) => (
-					<MenuItem key={tag} onClick={() => onPick(tag, tagged)}>
-						<span className="max-w-48 truncate">{tag}</span>
-						<span className="ml-auto pl-4 text-[11px] text-[var(--text-muted)]">
-							{tagged.length}
-						</span>
-					</MenuItem>
-				))}
-			</MenuContent>
-		</MenuSub>
-	);
-};
-
-const BackgroundMenu = () => (
-	<MenuSub>
-		<MenuSubTrigger>
-			<BarIcon icon={PaletteIcon} />
-			Background
-		</MenuSubTrigger>
-		<MenuContent side="right">
-			<BackgroundPicker />
-		</MenuContent>
-	</MenuSub>
-);
-
 const BackgroundPicker = () => {
-	const controller = useBoard((board) => board.controller);
-	const background = useBoard((board) => board.background);
+	const controller = useBoard((b) => b.controller);
+	const background = useBoard((b) => b.background);
 	return (
 		<>
 			<div className="grid grid-cols-4 gap-1">
@@ -267,7 +255,7 @@ const BackgroundPicker = () => {
 			<CustomColor
 				key={background}
 				value={background}
-				onChange={(color) => controller?.setBackground(color)}
+				onChange={(c) => controller?.setBackground(c)}
 			/>
 		</>
 	);

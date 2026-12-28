@@ -9,79 +9,75 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceRoot } from "@/hooks/use-workspace";
 import { useBoard, useCanvasPrefs } from "@/lib/canvas/board-store";
-import { setCanvasDrag, type LibraryItem } from "@/lib/canvas/drag";
-import { pickImages } from "@/lib/canvas/pick-images";
+import { pickImages, setCanvasDrag, type LibraryItem } from "@/lib/canvas/media";
 import { readBoardLibrary } from "@/lib/ipc";
 import { convertFileSrc } from "@/lib/native";
 import { getRelativePath } from "@/lib/paths";
 import type { BoardLibrary } from "../../../shared/rpc";
-import { BarButton, BarIcon } from "./bar-button";
+import { BarButton, BarIcon } from "./bar-ui";
 
 type Kind = LibraryItem["kind"];
 type Entry = LibraryItem & { detail: string; words: string };
-
-const TABS = [
-	["note", "Notes"],
-	["image", "Images"],
-] as const;
-
-const toEntries = ({ notes, images }: BoardLibrary, root: string): Entry[] => {
-	const toWords = (...parts: string[]) => parts.join(" ").toLowerCase();
-	return [
-		...notes.map(({ path, title, tags }) => {
-			const place = getRelativePath(path, root);
-			const detail = tags.map((tag) => `#${tag}`).join(" ") || place;
-			return {
-				kind: "note" as const,
-				path,
-				title,
-				detail,
-				words: toWords(title, place, ...tags.map((tag) => `#${tag}`)),
-			};
-		}),
-		...images.map(({ path, name }) => ({
-			kind: "image" as const,
-			path,
-			title: name,
-			detail: getRelativePath(path, root),
-			words: toWords(getRelativePath(path, root)),
-		})),
-	];
-};
-
-/** Shown at first, as a folder can hold thousands of files. Search finds the rest. */
 const MAX_SHOWN = 200;
 
-/** The workspace's notes and images, to drag or click onto the canvas. */
+const toNoteEntries = (notes: BoardLibrary["notes"], root: string): Entry[] =>
+	notes.map(({ path, title, tags }) => {
+		const place = getRelativePath(path, root);
+		const hashed = tags.map((t) => `#${t}`);
+		return {
+			kind: "note",
+			path,
+			title,
+			detail: hashed.join(" ") || place,
+			words: `${title} ${place} ${hashed.join(" ")}`.toLowerCase(),
+		};
+	});
+
+const toImageEntries = (images: BoardLibrary["images"], root: string): Entry[] =>
+	images.map(({ path, name }) => {
+		const detail = getRelativePath(path, root);
+		return { kind: "image", path, title: name, detail, words: detail.toLowerCase() };
+	});
+
+/** Workspace notes and images tray to drag or click onto the canvas. */
 export function Tray() {
 	const root = useWorkspaceRoot();
-	const isOpen = useCanvasPrefs((prefs) => prefs.trayOpen);
-	return isOpen && root ? <TrayPanel root={root} /> : null;
+	const isOpen = useCanvasPrefs((p) => p.trayOpen);
+	return isOpen && root ? <TrayPanel key={root} root={root} /> : null;
 }
 
 const TrayPanel = ({ root }: { root: string }) => {
-	const controller = useBoard((board) => board.controller);
-	const [entries, setEntries] = useState<Entry[]>();
+	const controller = useBoard((b) => b.controller);
+	const [notes, setNotes] = useState<Entry[]>();
+	const [images, setImages] = useState<Entry[]>();
 	const [kind, setKind] = useState<Kind>("note");
 	const [query, setQuery] = useState("");
 
+	// Only walk the workspace for images once the user actually switches to the Images tab.
 	useEffect(() => {
-		let isCurrent = true;
-		readBoardLibrary()
-			.then((library) => isCurrent && setEntries(toEntries(library, root)))
+		if (kind === "note" && notes !== undefined) return;
+		if (kind === "image" && images !== undefined) return;
+		let current = true;
+		readBoardLibrary(kind === "image")
+			.then((lib) => {
+				if (!current) return;
+				if (notes === undefined) setNotes(toNoteEntries(lib.notes, root));
+				if (kind === "image") setImages(toImageEntries(lib.images, root));
+			})
 			.catch((cause: unknown) => {
 				console.error("Could not read the workspace for the tray.", cause);
-				if (isCurrent) setEntries([]);
+				if (!current) return;
+				if (kind === "note") setNotes([]);
+				else setImages([]);
 			});
 		return () => {
-			isCurrent = false;
+			current = false;
 		};
-	}, [root]);
+	}, [root, kind, notes, images]);
 
+	const list = kind === "note" ? notes : images;
 	const words = query.trim().toLowerCase().split(/\s+/);
-	const found = (entries ?? []).filter(
-		(entry) => entry.kind === kind && words.every((word) => entry.words.includes(word)),
-	);
+	const found = (list ?? []).filter((e) => words.every((w) => e.words.includes(w)));
 	const shown = found.slice(0, MAX_SHOWN);
 	const isFiltered = query.trim() !== "";
 	const noun = kind === "note" ? "notes" : "images";
@@ -115,7 +111,12 @@ const TrayPanel = ({ root }: { root: string }) => {
 				aria-label="What to add"
 				className="flex gap-1 rounded-lg bg-[var(--surface-subtle)] p-0.5"
 			>
-				{TABS.map(([value, label]) => (
+				{(
+					[
+						["note", "Notes"],
+						["image", "Images"],
+					] as const
+				).map(([value, label]) => (
 					<Button
 						key={value}
 						role="tab"
@@ -139,7 +140,7 @@ const TrayPanel = ({ root }: { root: string }) => {
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				{shown.length === 0 ? (
 					<p className="py-8 text-center text-[12px] text-[var(--text-muted)]">
-						{!entries
+						{!list
 							? "Looking through your folder..."
 							: isFiltered
 								? `No ${noun} match.`
@@ -148,11 +149,48 @@ const TrayPanel = ({ root }: { root: string }) => {
 				) : (
 					<ul className={kind === "note" ? "grid" : "grid grid-cols-2 gap-1"}>
 						{shown.map((entry) => (
-							<TrayItem
-								key={entry.path}
-								entry={entry}
-								onAdd={() => void controller?.addLibraryItems([entry])}
-							/>
+							<li key={entry.path} className="min-w-0">
+								<button
+									type="button"
+									draggable
+									onDragStart={(e: DragEvent) =>
+										setCanvasDrag(e.dataTransfer, {
+											kind: entry.kind,
+											path: entry.path,
+											title: entry.title,
+										})
+									}
+									onClick={() => void controller?.addLibraryItems([entry])}
+									title={`${entry.title}\nDrag onto the canvas, or click to add`}
+									className="flex w-full cursor-grab items-center gap-2 rounded-lg p-1.5 text-left text-[12px] text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] active:cursor-grabbing"
+								>
+									{entry.kind === "note" ? (
+										<>
+											<BarIcon icon={Note01Icon} />
+											<span className="min-w-0">
+												<span className="block truncate">{entry.title}</span>
+												<span className="block truncate text-[11px] text-[var(--text-muted)]">
+													{entry.detail}
+												</span>
+											</span>
+										</>
+									) : (
+										<span className="min-w-0 flex-1">
+											<img
+												src={convertFileSrc(entry.path)}
+												alt=""
+												loading="lazy"
+												decoding="async"
+												draggable={false}
+												className="aspect-[16/10] w-full rounded-md bg-[var(--surface-subtle)] object-cover"
+											/>
+											<span className="mt-1 block truncate text-[11px]">
+												{entry.title}
+											</span>
+										</span>
+									)}
+								</button>
+							</li>
 						))}
 					</ul>
 				)}
@@ -173,49 +211,5 @@ const TrayPanel = ({ root }: { root: string }) => {
 				</Button>
 			)}
 		</aside>
-	);
-};
-
-const TrayItem = ({ entry, onAdd }: { entry: Entry; onAdd: () => void }) => {
-	const { kind, path, title, detail } = entry;
-	const handleDragStart = (event: DragEvent) =>
-		setCanvasDrag(event.dataTransfer, { kind, path, title });
-
-	return (
-		<li className="min-w-0">
-			<button
-				type="button"
-				draggable
-				onDragStart={handleDragStart}
-				onClick={onAdd}
-				title={`${title}\nDrag onto the canvas, or click to add`}
-				className="flex w-full cursor-grab items-center gap-2 rounded-lg p-1.5 text-left text-[12px] text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] active:cursor-grabbing"
-			>
-				{kind === "note" ? (
-					<>
-						<BarIcon icon={Note01Icon} />
-						<span className="min-w-0">
-							<span className="block truncate">{title}</span>
-							<span className="block truncate text-[11px] text-[var(--text-muted)]">
-								{detail}
-							</span>
-						</span>
-					</>
-				) : (
-					<span className="min-w-0 flex-1">
-						{/* Not draggable: a dragged <img> looks like a file. */}
-						<img
-							src={convertFileSrc(path)}
-							alt=""
-							loading="lazy"
-							decoding="async"
-							draggable={false}
-							className="aspect-[16/10] w-full rounded-md bg-[var(--surface-subtle)] object-cover"
-						/>
-						<span className="mt-1 block truncate text-[11px]">{title}</span>
-					</span>
-				)}
-			</button>
-		</li>
 	);
 };

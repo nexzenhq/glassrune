@@ -21,6 +21,7 @@ import {
 	useRecentSidebarFiles,
 } from "@/hooks/use-sidebar-files";
 import * as tauri from "@/lib/ipc";
+import { commitPendingEdits } from "@/lib/pending-edits";
 import { getFileStem, getParentDir, getRelativePath } from "@/lib/paths";
 import { duplicateFile } from "./duplicate-file";
 import { useMoveEntry } from "./use-move-entry";
@@ -164,6 +165,7 @@ export function SidebarNavigator({
 				},
 				onDelete: () => {
 					void (async () => {
+						commitPendingEdits();
 						const openFileState = getOpenFile(entry.path);
 						if (openFileState?.isDirty) {
 							const confirmed = window.confirm(

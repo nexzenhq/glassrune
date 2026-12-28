@@ -4,25 +4,24 @@ vi.mock("@/lib/native", () => ({ invoke: vi.fn() }));
 // Needs a browser, and nothing here uses it.
 vi.mock("@excalidraw/excalidraw", () => ({}));
 
-import { toKnownElements } from "../src/mainview/lib/canvas/compat";
-import { toHolePath } from "../src/mainview/lib/canvas/holes";
-import { isImageLink } from "../src/mainview/lib/canvas/intake";
+import { toKnownElements } from "../src/mainview/lib/canvas/board-file";
+import { isImageLink } from "../src/mainview/lib/canvas/media";
 import {
+	chooseLiveSites,
+	getPlayer,
+	IDLE_UNLOAD_MS,
+	LIVE_PRIORITY,
+	OFFSCREEN_UNLOAD_MS,
+	resizeSiteData,
 	toAdoptedData,
+	toBackdropColor,
 	toCustomData,
+	toHolePath,
 	toPastedLinks,
 	toSite,
 	toSiteData,
 	type SiteData,
-} from "../src/mainview/lib/canvas/item-data";
-import {
-	chooseLiveSites,
-	IDLE_UNLOAD_MS,
-	LIVE_PRIORITY,
-	OFFSCREEN_UNLOAD_MS,
-} from "../src/mainview/lib/canvas/live-sites";
-import { getPlayer } from "../src/mainview/lib/canvas/players";
-import { resizeSiteData } from "../src/mainview/lib/canvas/site-resize";
+} from "../src/mainview/lib/canvas/site-data";
 
 const SITE: SiteData = {
 	kind: "site",
@@ -141,6 +140,13 @@ describe("the hole a live site shows through", () => {
 		const path = toHolePath([hole(far)], null, (x, y) => [x - far, y]);
 		expect(path).toBe(toHolePath([hole(0)], null));
 	});
+
+	test("projects all four corners of square holes under rotated transforms", () => {
+		const square = { x: 0, y: 0, width: 100, height: 50, radius: 0 };
+		// 90-degree rotation (x, y) -> (-y, x)
+		const path = toHolePath([square], null, (x, y) => [-y, x]);
+		expect(path).toContain("M0.00 0.00L0.00 100.00L-50.00 100.00L-50.00 0.00Z");
+	});
 });
 
 describe("getPlayer", () => {
@@ -194,4 +200,11 @@ test("sticky notes from newer Excalidraws become rectangles", () => {
 	expect(toKnownElements([note])).toEqual([
 		{ id: "n", type: "rectangle", height: 90, fillStyle: "solid" },
 	]);
+});
+
+test("toBackdropColor matches dark-mode invert(93%) hue-rotate(180deg)", () => {
+	expect(toBackdropColor("transparent", true)).toBe("transparent");
+	expect(toBackdropColor("#ffffff", false)).toBe("#ffffff");
+	expect(toBackdropColor("#ffffff", true)).toBe("rgb(18 18 18)");
+	expect(toBackdropColor("#f5faff", true)).toBe("rgb(19 23 28)");
 });

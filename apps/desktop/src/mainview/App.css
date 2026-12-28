@@ -191,7 +191,7 @@
 
 /* The window's background, in index.html. An element of its own because live
    sites on a canvas are behind the page and need holes cut in it
-   (lib/canvas/live-session.ts). */
+   (lib/canvas/live.ts). */
 .window-tint {
 	position: fixed;
 	inset: 0;

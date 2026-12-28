@@ -12,12 +12,13 @@ vi.mock("@excalidraw/excalidraw", () => ({
 
 import { invoke } from "@/lib/native";
 import {
+	createBoardSync,
+	getBoardFile,
 	parseBoard,
 	serializeBoard,
 	toSceneElements,
 	type BoardDocument,
-} from "../src/mainview/lib/canvas/board-document";
-import { createBoardSync, getBoardFile } from "../src/mainview/lib/canvas/board-sync";
+} from "../src/mainview/lib/canvas/board-file";
 import { useEditorStore } from "../src/mainview/stores/editor-store";
 
 const PATH = "/ws/Board.excalidraw";
@@ -202,5 +203,289 @@ describe("a change by another program", () => {
 
 		replaceFile(board([shape("a"), shape("b")]));
 		expect(onReadable).toHaveBeenLastCalledWith(true);
+	});
+
+	test("keeps an unsaved edit when the file breaks and is later fixed", async () => {
+		const { change, sync, shown, replaceFile } = await open(board([shape("a")]));
+		change([shape("a")]);
+		change([shape("a", 5, 2)]);
+		sync.commit();
+
+		replaceFile("{ broken");
+		replaceFile(board([shape("a"), shape("b")]));
+
+		expect(shown().toSorted()).toEqual([
+			["a", 5],
+			["b", 0],
+		]);
+	});
+
+	test("keeps an external edit when an earlier save finishes with newer edits waiting", async () => {
+		const { change, sync, shown, content, replaceFile } = await open(
+			board([shape("a"), shape("b")]),
+		);
+		change([shape("a"), shape("b")]);
+		change([shape("a", 5, 2), shape("b")]);
+		sync.commit();
+		const firstSaved = content();
+
+		change([shape("a", 5, 2), shape("b", 7, 2)]);
+		sync.commit();
+		useEditorStore.getState().markSaved(PATH, firstSaved, true);
+
+		replaceFile(board([shape("a", 99, 3), shape("b")]));
+		expect(shown().toSorted()).toEqual([
+			["a", 99],
+			["b", 7],
+		]);
+	});
+
+	test("keeps unsaved edits when reopening a dirty board before an external change", async () => {
+		const { change, sync, replaceFile } = await open(board([shape("a"), shape("b")]));
+		change([shape("a"), shape("b")]);
+		change([shape("a", 5, 2), shape("b")]);
+		sync.destroy();
+
+		// Remount the canvas while the store still holds the dirty file (e.g. failed save).
+		const file = useEditorStore.getState().openFiles.get(PATH)!;
+		expect(file.isDirty).toBe(true);
+		const remountDoc = read(file.content);
+		let elements = toSceneElements(
+			remountDoc.elements,
+		) as unknown as readonly OrderedExcalidrawElement[];
+		const api = {
+			getSceneElementsIncludingDeleted: () => elements,
+			getAppState: () => ({ cursorButton: "up", selectedElementIds: {} }),
+			addFiles: () => {},
+			updateScene: (scene: { elements?: typeof elements }) => {
+				elements = scene.elements ?? elements;
+			},
+		} as unknown as ExcalidrawImperativeAPI;
+		const remountSync = createBoardSync({
+			fileId: file.id,
+			api,
+			document: remountDoc,
+			snapshot: {
+				content: file.content,
+				diskContent: file.diskContent,
+				reloadVersion: file.reloadVersion,
+				isDirty: file.isDirty,
+			},
+			getBackground: () => "#ffffff",
+			onBackground: () => {},
+			onReadable: () => {},
+		});
+		remountSync.handleChange({ elements, files: {}, background: "#ffffff", grid: false });
+
+		replaceFile(board([shape("a"), shape("b", 40, 2)]));
+		expect(
+			elements
+				.filter(({ isDeleted }) => !isDeleted)
+				.map(({ id, x }) => [id, x])
+				.toSorted(),
+		).toEqual([
+			["a", 5],
+			["b", 40],
+		]);
+		remountSync.commit();
+		expect(getBoardFile(file.id)?.isDirty).toBe(true);
+		remountSync.destroy();
+	});
+
+	test("merges an external reload that lands while the canvas is still opening", async () => {
+		const initial = board([shape("a"), shape("b")]);
+		vi.mocked(invoke).mockImplementation((command) =>
+			Promise.resolve(
+				command === "read_file" ? { content: initial, modified_at: 0 } : null,
+			),
+		);
+		await useEditorStore.getState().openFile(PATH);
+		const file = useEditorStore.getState().openFiles.get(PATH)!;
+		const parsed = read(file.content);
+		const snapshot = {
+			content: file.content,
+			diskContent: file.diskContent,
+			reloadVersion: file.reloadVersion,
+			isDirty: file.isDirty,
+		};
+
+		// External write arrives after Board parsed the file but before sync starts.
+		useEditorStore
+			.getState()
+			.reloadFromDisk(PATH, board([shape("a"), shape("b", 40, 2), shape("theirs")]));
+
+		let elements = toSceneElements(
+			parsed.elements,
+		) as unknown as readonly OrderedExcalidrawElement[];
+		const api = {
+			getSceneElementsIncludingDeleted: () => elements,
+			getAppState: () => ({ cursorButton: "up", selectedElementIds: {} }),
+			addFiles: () => {},
+			updateScene: (scene: { elements?: typeof elements }) => {
+				elements = scene.elements ?? elements;
+			},
+		} as unknown as ExcalidrawImperativeAPI;
+		const sync = createBoardSync({
+			fileId: file.id,
+			api,
+			document: parsed,
+			snapshot,
+			getBackground: () => "#ffffff",
+			onBackground: () => {},
+			onReadable: () => {},
+		});
+		sync.handleChange({ elements, files: {}, background: "#ffffff", grid: false });
+
+		const edited = elements.map((el) =>
+			el.id === "a" ? ({ ...el, x: 5, version: 2, versionNonce: 2 } as typeof el) : el,
+		);
+		elements = edited;
+		sync.handleChange({ elements, files: {}, background: "#ffffff", grid: false });
+		sync.commit();
+
+		expect(
+			read(getBoardFile(file.id)?.content ?? "")
+				.elements.map(({ id, x }) => [id, x])
+				.toSorted(),
+		).toEqual([
+			["a", 5],
+			["b", 40],
+			["theirs", 0],
+		]);
+		sync.destroy();
+	});
+
+	test("keeps an external edit even when 4+ commits land during a slow save", async () => {
+		const { change, sync, shown, content, replaceFile } = await open(
+			board([shape("a"), shape("b")]),
+		);
+		change([shape("a"), shape("b")]);
+		change([shape("a", 5, 2), shape("b")]);
+		sync.commit();
+		const firstSaved = content();
+
+		for (let i = 1; i <= 4; i++) {
+			change([shape("a", 5, 2), shape("b", i * 10, i + 1)]);
+			sync.commit();
+		}
+		useEditorStore.getState().markSaved(PATH, firstSaved, true);
+
+		replaceFile(board([shape("a", 99, 3), shape("b")]));
+		expect(shown().toSorted()).toEqual([
+			["a", 99],
+			["b", 40],
+		]);
+	});
+
+	test("keeps an external edit when an older save finishes after a dirty remount", async () => {
+		const { change, sync, content, replaceFile } = await open(
+			board([shape("a"), shape("b")]),
+		);
+		change([shape("a"), shape("b")]);
+		change([shape("a", 5, 2), shape("b")]);
+		sync.commit();
+		const olderSaved = content();
+
+		change([shape("a", 5, 2), shape("b", 7, 2)]);
+		sync.destroy();
+
+		const file = useEditorStore.getState().openFiles.get(PATH)!;
+		const remountDoc = read(file.content);
+		let elements = toSceneElements(
+			remountDoc.elements,
+		) as unknown as readonly OrderedExcalidrawElement[];
+		const api = {
+			getSceneElementsIncludingDeleted: () => elements,
+			getAppState: () => ({ cursorButton: "up", selectedElementIds: {} }),
+			addFiles: () => {},
+			updateScene: (scene: { elements?: typeof elements }) => {
+				elements = scene.elements ?? elements;
+			},
+		} as unknown as ExcalidrawImperativeAPI;
+		const remountSync = createBoardSync({
+			fileId: file.id,
+			api,
+			document: remountDoc,
+			snapshot: {
+				content: file.content,
+				diskContent: file.diskContent,
+				reloadVersion: file.reloadVersion,
+				isDirty: file.isDirty,
+			},
+			getBackground: () => "#ffffff",
+			onBackground: () => {},
+			onReadable: () => {},
+		});
+		remountSync.handleChange({ elements, files: {}, background: "#ffffff", grid: false });
+
+		useEditorStore.getState().markSaved(PATH, olderSaved, true);
+		replaceFile(board([shape("a", 99, 3), shape("b")]));
+		expect(
+			elements
+				.filter(({ isDeleted }) => !isDeleted)
+				.map(({ id, x }) => [id, x])
+				.toSorted(),
+		).toEqual([
+			["a", 99],
+			["b", 7],
+		]);
+		remountSync.destroy();
+	});
+
+	test("keeps an external edit when a save and reload both land before a dirty remount starts", async () => {
+		const { change, sync, content, replaceFile } = await open(
+			board([shape("a"), shape("b")]),
+		);
+		change([shape("a"), shape("b")]);
+		change([shape("a", 5, 2), shape("b")]);
+		sync.commit();
+		const olderSaved = content();
+
+		change([shape("a", 5, 2), shape("b", 7, 2)]);
+		sync.destroy();
+
+		const file = useEditorStore.getState().openFiles.get(PATH)!;
+		const remountDoc = read(file.content);
+		let elements = toSceneElements(
+			remountDoc.elements,
+		) as unknown as readonly OrderedExcalidrawElement[];
+		const api = {
+			getSceneElementsIncludingDeleted: () => elements,
+			getAppState: () => ({ cursorButton: "up", selectedElementIds: {} }),
+			addFiles: () => {},
+			updateScene: (scene: { elements?: typeof elements }) => {
+				elements = scene.elements ?? elements;
+			},
+		} as unknown as ExcalidrawImperativeAPI;
+		const remountSync = createBoardSync({
+			fileId: file.id,
+			api,
+			document: remountDoc,
+			snapshot: {
+				content: file.content,
+				diskContent: file.diskContent,
+				reloadVersion: file.reloadVersion,
+				isDirty: file.isDirty,
+			},
+			getBackground: () => "#ffffff",
+			onBackground: () => {},
+			onReadable: () => {},
+		});
+
+		// Both the older save and an external reload land before Excalidraw's first handleChange.
+		useEditorStore.getState().markSaved(PATH, olderSaved, true);
+		replaceFile(board([shape("a", 99, 3), shape("b")]));
+		remountSync.handleChange({ elements, files: {}, background: "#ffffff", grid: false });
+
+		expect(
+			elements
+				.filter(({ isDeleted }) => !isDeleted)
+				.map(({ id, x }) => [id, x])
+				.toSorted(),
+		).toEqual([
+			["a", 99],
+			["b", 7],
+		]);
+		remountSync.destroy();
 	});
 });

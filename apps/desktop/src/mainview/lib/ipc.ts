@@ -337,8 +337,8 @@ export function saveClipboardImage(
 }
 
 // Canvas commands
-export function readBoardLibrary(): Promise<BoardLibrary> {
-	return invoke("read_board_library");
+export function readBoardLibrary(includeImages = true): Promise<BoardLibrary> {
+	return invoke("read_board_library", { includeImages });
 }
 
 export function fetchImage(url: string): Promise<{ type: string; base64: string }> {

@@ -1,6 +1,4 @@
-/* Excalidraw's own controls. The bars replace them; the dialogs, context menu
-   and text editor stay. Its API can't turn these off in 0.18.1. Left alone when
-   `bridge.ts` can't connect, so there is always a way to work. */
+/* Excalidraw overrides and context menu styling (icons injected lazily by bridge.ts). */
 .glassrune-canvas:not([data-native-ui]) .excalidraw {
 	.FixedSideContainer,
 	.App-bottom-bar,
@@ -15,13 +13,20 @@
 	}
 }
 
-/* Links out to Excalidraw's own site. Its dialogs are at the end of the body. */
 .excalidraw .HelpDialog__header {
 	display: none;
 }
 
-/* Not offered: these would leave sites out, or have no place here. */
 .glassrune-canvas .excalidraw .context-menu {
+	padding: 5px;
+	border-radius: 12px;
+	border: 1px solid var(--line-subtler);
+	background-color: color-mix(in srgb, var(--bg-base) 92%, transparent);
+	box-shadow: 0 15px 35px rgb(0 0 0 / 15%);
+	color: var(--text-secondary);
+	display: flex;
+	flex-direction: column;
+
 	li:is(
 		[data-testid="copyAsPng"],
 		[data-testid="copyAsSvg"],
@@ -33,48 +38,109 @@
 	) {
 		display: none;
 	}
-}
-.glassrune-canvas[data-site-selected] .excalidraw .context-menu {
-	li:is(
-		[data-testid="cropEditor"],
-		[data-testid="flipHorizontal"],
-		[data-testid="flipVertical"]
-	) {
-		display: none;
+
+	[data-testid="bringForward"] {
+		order: 1;
+	}
+	[data-testid="sendBackward"] {
+		order: 2;
+	}
+	[data-testid="bringToFront"] {
+		order: 3;
+	}
+	[data-testid="sendToBack"] {
+		order: 4;
+	}
+	[data-testid="bringToFront"] ~ * {
+		order: 5;
+	}
+
+	.context-menu-item {
+		color: inherit;
+		font-size: 13px;
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		gap: 10px;
+		padding: 5px 10px;
+		border-radius: 7px;
+	}
+	.context-menu-item:hover {
+		background-color: var(--surface-subtle-strong);
+		color: var(--text-primary);
+	}
+	.context-menu-item::before {
+		position: static;
+		width: 14px;
+		height: 14px;
+		margin: 0;
+		background-color: currentcolor;
+		content: "";
+		opacity: 0.75;
+		mask: var(--item-icon) center / contain no-repeat;
+	}
+	.context-menu-item:hover::before {
+		opacity: 1;
+	}
+	.context-menu-item.dangerous:not(:hover)::before {
+		background-color: #f03e3e;
+	}
+
+	hr {
+		border: 0;
+		border-top: 1px solid var(--line-subtler);
+		margin: 4px 10px;
+		&:is(
+			:has(+ [data-testid="copyAsPng"] + [data-testid="copyAsSvg"] + hr),
+			:has(+ [data-testid="addToLibrary"] + hr)
+		) {
+			display: none;
+		}
+	}
+
+	[data-testid="reloadSite"] {
+		.context-menu-item__label::before {
+			content: "Reload site";
+		}
+		.context-menu-item__shortcut::before {
+			content: "Ctrl+Shift+R";
+		}
+	}
+	[data-testid="pastePlainText"] {
+		.context-menu-item__label::before {
+			content: "Paste as plain text";
+		}
+		.context-menu-item__shortcut::before {
+			content: "Ctrl+Shift+V";
+		}
 	}
 }
 
-/* A site has its own link; Excalidraw's popup shows for editing it only. */
-.glassrune-canvas[data-site-selected]
-	.excalidraw
-	.excalidraw-hyperlinkContainer:not(:has(.excalidraw-hyperlinkContainer-input)) {
-	display: none;
-}
-
-.glassrune-canvas .excalidraw .context-menu hr {
-	border: 0;
-	border-top: 1px solid var(--line-subtler);
-
-	/* Nothing is left between this one and the next. */
-	&:is(
-		:has(+ [data-testid="copyAsPng"] + [data-testid="copyAsSvg"] + hr),
-		:has(+ [data-testid="addToLibrary"] + hr)
-	) {
-		display: none;
+.glassrune-canvas[data-mac] .excalidraw {
+	[data-testid="reloadSite"] .context-menu-item__shortcut::before {
+		content: "Cmd+Shift+R";
+	}
+	[data-testid="pastePlainText"] .context-menu-item__shortcut::before {
+		content: "Cmd+Shift+V";
 	}
 }
-.glassrune-canvas[data-site-selected]
-	.excalidraw
+
+.glassrune-canvas[data-site-selected] .excalidraw {
 	.context-menu
-	hr:is(
-		:has(+ [data-testid="cropEditor"] + hr),
-		:has(+ [data-testid="flipHorizontal"] + [data-testid="flipVertical"] + hr)
-	) {
-	display: none;
+		li:is(
+			[data-testid="cropEditor"],
+			[data-testid="flipHorizontal"],
+			[data-testid="flipVertical"]
+		),
+	.context-menu
+		hr:is(
+			:has(+ [data-testid="cropEditor"] + hr),
+			:has(+ [data-testid="flipHorizontal"] + [data-testid="flipVertical"] + hr)
+		),
+	.excalidraw-hyperlinkContainer:not(:has(.excalidraw-hyperlinkContainer-input)) {
+		display: none;
+	}
 }
 
-/* Only the popups are raised, never the canvas itself, which would draw over
-   the bars (z 20) and the sites' links (z 10). */
 .glassrune-canvas .excalidraw .popover:has(.context-menu) {
 	z-index: 60;
 }
@@ -93,32 +159,25 @@
 	--color-selection: var(--accent);
 }
 
-/* The window's glass shows through until the board gets a color. */
 .glassrune-canvas .excalidraw,
 .glassrune-canvas .excalidraw .excalidraw__canvas {
 	background: transparent;
 }
 
-/* A site is being used: the canvas above it lets the pointer through. */
 .glassrune-canvas[data-interacting] .excalidraw,
 .glassrune-canvas[data-interacting] .excalidraw * {
 	pointer-events: none !important;
 }
 
-/* Excalidraw inverts its text editor in dark mode, which turns a white selection
-   black. A translucent color shows either way, and the text keeps its own. */
+.glassrune-canvas .excalidraw .excalidraw-wysiwyg {
+	-webkit-user-select: text;
+	user-select: text;
+}
 .glassrune-canvas .excalidraw .excalidraw-wysiwyg::selection {
 	background-color: color-mix(in srgb, var(--accent) 45%, transparent);
 	color: currentcolor;
 }
 
-/* The app turns text selection off everywhere but in its own fields. */
-.glassrune-canvas .excalidraw .excalidraw-wysiwyg {
-	-webkit-user-select: text;
-	user-select: text;
-}
-
-/* Excalidraw inverts colors in dark mode, so what stands for them does too. */
 [data-theme="dark"] .excalidraw-color {
 	filter: invert(93%) hue-rotate(180deg);
 }

@@ -3,10 +3,10 @@ import { describe, expect, test } from "vitest";
 import {
 	findFreeCenter,
 	layoutColumns,
+	organizeElements,
 	type Box,
-} from "../src/mainview/lib/canvas/geometry";
-import { organizeElements } from "../src/mainview/lib/canvas/organize";
-import { fitPost } from "../src/mainview/lib/canvas/post-size";
+} from "../src/mainview/lib/canvas/layout";
+import { fitPost } from "../src/mainview/lib/canvas/site-data";
 
 const overlap = (a: Box, b: Box) =>
 	a.x < b.x + b.width &&

@@ -1,7 +1,4 @@
-/**
- * Runs one open board: joins Excalidraw, the sites under it, and its file. The
- * bars and menus only see the `CanvasController` it returns.
- */
+/** Runs one open canvas board: joins Excalidraw, sites manager, and file sync. */
 import {
 	CaptureUpdateAction,
 	mutateElement,
@@ -18,455 +15,344 @@ import type {
 	ExcalidrawImperativeAPI,
 	NormalizedZoomValue,
 } from "@excalidraw/excalidraw/types";
-import { getWorkspaceRoot } from "@/hooks/workspace-api";
-import { navigateToFile } from "@/hooks/editor-api";
 import { showEditorNotice } from "@/components/editor-area/editor-notice-store";
+import { navigateToFile } from "@/hooks/editor-api";
+import { getWorkspaceRoot } from "@/hooks/workspace-api";
 import { copyImage, fileExists, revealInFileManager, saveToDownloads } from "@/lib/ipc";
 import { openPath, openUrl, readText } from "@/lib/native";
 import { getFileStem, resolveLinkTarget } from "@/lib/paths";
 import { setPendingAnchor } from "@/lib/pending-anchor";
 import { hasSiteViews } from "@/lib/site-views";
-import type { BoardDocument } from "./board-document";
-import { syncBoard, type BoardStore } from "./board-store";
-import { createBoardSync, getBoardFile } from "./board-sync";
-import type { CanvasBridge } from "./bridge";
-import type { CanvasController, Point } from "./controller-types";
-import { toElements } from "./elements";
-import { renderPng } from "./export-png";
-import { blobToDataUrl } from "./files";
-import { boundsOf, findFreeCenter, layoutAround, type Box } from "./geometry";
 import {
+	createBoardSync,
+	getBoardFile,
+	type BoardDocument,
+	type BoardSnapshot,
+} from "./board-file";
+import {
+	describeUi,
+	syncBoard,
+	type BoardStore,
+	type CanvasTool,
+	type Point,
+} from "./board-store";
+import type { CanvasActionName, CanvasBridge } from "./bridge";
+import { boundsOf, findFreeCenter, layoutAround, organizeElements } from "./layout";
+import type { SitesManager, UnderlaySite } from "./live";
+import {
+	blobToDataUrl,
 	intakeImages,
 	intakeImageUrl,
 	intakeLibrary,
 	intakeLinks,
 	isImageLink,
+	renderPng,
+	toElements,
 	type Intake,
-} from "./intake";
-import { isSite, toAdoptedData, toCustomData, toSite } from "./item-data";
-import { createItemViews } from "./item-view";
-import { createLiveSession } from "./live-session";
-import { organizeElements } from "./organize";
-import { createPlayerSession } from "./player-session";
-import { getPlayer } from "./players";
-import { fitPost } from "./post-size";
-import { describeSelection, describeStyle } from "./selection";
-import { resizeSiteData } from "./site-resize";
-import type { Underlay, UnderlaySite } from "./underlay";
-
-const MIN_ZOOM = 0.1;
-const MAX_ZOOM = 30;
-
-interface SessionOptions {
-	fileId: number;
-	document: BoardDocument;
-	api: ExcalidrawImperativeAPI;
-	store: BoardStore;
-	/** The canvas with everything over and under it. */
-	root: HTMLElement;
-	/** Paints the board's color. */
-	backdrop: HTMLElement;
-	/** Excalidraw's root element. */
-	container: HTMLElement;
-	bridge: CanvasBridge | null;
-	underlay: Underlay;
-	isDark: () => boolean;
-	onSites: (sites: UnderlaySite[]) => void;
-	/** Whether the file still holds a board, after a change elsewhere. */
-	onReadable: (readable: boolean) => void;
-}
-
-const plural = (count: number, word: string) =>
-	`${count} ${word}${count === 1 ? "" : "s"}`;
+	type LibraryItem,
+} from "./media";
+import {
+	fitPost,
+	getPlayer,
+	isSite,
+	resizeSiteData,
+	toCustomData,
+	toSite,
+	type SiteData,
+} from "./site-data";
 
 const toBase64 = async (blob: Blob) => (await blobToDataUrl(blob)).split(",")[1] ?? "";
-
-const showSaved = (path: string, message: string) =>
-	showEditorNotice(message, {
+const showSaved = (path: string, msg: string) =>
+	showEditorNotice(msg, {
 		label: "Show in folder",
 		run: () => void revealInFileManager(path),
 	});
 
-export const createCanvasSession = ({
-	fileId,
-	document: board,
-	api,
-	store,
-	root,
-	backdrop,
-	container,
-	bridge,
-	underlay,
-	isDark,
-	onSites,
-	onReadable,
-}: SessionOptions) => {
-	let destroyed = false;
+/** Fast numeric scene signature so appState-only `onChange` skips all element scans. */
+const sceneSignature = (elements: readonly OrderedExcalidrawElement[]) => {
+	let hash = elements.length * 31;
+	for (const el of elements)
+		hash =
+			(hash + el.version * 17 + (el.versionNonce >>> 0) + (el.isDeleted ? 1 : 0)) | 0;
+	return hash;
+};
 
-	const setBackground = (background: string) => {
-		store.setState({ background });
-		// The file follows, as for any other change.
-		notifyChange();
-	};
+export const createCanvasSession = (opts: {
+	fileId: number;
+	document: BoardDocument;
+	snapshot?: BoardSnapshot;
+	api: ExcalidrawImperativeAPI;
+	store: BoardStore;
+	root: HTMLElement;
+	backdrop: HTMLElement;
+	container: HTMLElement;
+	bridge: CanvasBridge | null;
+	sites: SitesManager;
+	isDark: () => boolean;
+	onSites: (sites: UnderlaySite[]) => void;
+	onReadable: (readable: boolean) => void;
+}) => {
+	const { fileId, api, store, container, bridge, sites, onSites } = opts;
+	let destroyed = false;
+	let lastPoint: Point | undefined;
+	let lastSceneSig = NaN;
+	let lastSceneLen = -1;
+	let lastSelectedIds: AppState["selectedElementIds"] | undefined;
+	let lastTool: AppState["activeTool"] | undefined;
+	let uiDirty = true;
+	let lastEmpty = false;
+	let lastSiteSelKey = "";
+	const cardHeights = new Map<string, number>();
+	const unfitted = new Set<string>();
 
 	const sync = createBoardSync({
 		fileId,
 		api,
-		document: board,
+		document: opts.document,
+		snapshot: opts.snapshot,
 		getBackground: () => store.getState().background,
 		onBackground: (background) => store.setState({ background }),
-		onReadable,
+		onReadable: opts.onReadable,
 	});
 
-	const getSelectedElements = () => {
+	const focus = () => container.focus({ preventScroll: true });
+	const toScene = (pt: Point) => viewportCoordsToSceneCoords(pt, api.getAppState());
+	const isPost = (el: ExcalidrawElement) =>
+		getPlayer(toSite(el)?.url ?? "")?.provider === "x";
+	const getSelected = () => {
 		const { selectedElementIds } = api.getAppState();
 		return api.getSceneElements().filter(({ id }) => selectedElementIds[id]);
 	};
-
 	const getSelectedSite = () => {
-		const [element, ...others] = getSelectedElements();
-		return element && others.length === 0 && isSite(element) ? element : undefined;
+		const sel = getSelected();
+		return sel.length === 1 && isSite(sel[0]!) ? sel[0] : undefined;
 	};
 
-	const isPost = (element: ExcalidrawElement) =>
-		getPlayer(toSite(element)?.url ?? "")?.provider === "x";
-
-	/** How tall each X post's card is, as it last reported. */
-	const cardHeights = new Map<string, number>();
-	/** Posts whose card changed, to be made as big. */
-	const unfitted = new Set<string>();
+	const patchElements = (
+		map: (el: OrderedExcalidrawElement) => Record<string, unknown> | null,
+		mode: "quiet" | "never" | "undo",
+	) => {
+		const changed = new Set<string>();
+		const next = api.getSceneElementsIncludingDeleted().map((el) => {
+			const patch = map(el);
+			if (!patch) return el;
+			changed.add(el.id);
+			return newElementWith(el, patch);
+		});
+		if (changed.size === 0) return;
+		if (mode === "quiet") sync.applyQuietly(next, changed);
+		else
+			api.updateScene({
+				elements: next,
+				captureUpdate:
+					mode === "undo" ? CaptureUpdateAction.IMMEDIATELY : CaptureUpdateAction.NEVER,
+			});
+	};
 
 	const fitPosts = () => {
-		// A drag in progress would be left out of its own undo step.
 		if (unfitted.size === 0 || api.getAppState().cursorButton === "down") return;
-		const fitted = new Set<string>();
-		const elements = api.getSceneElementsIncludingDeleted().map((element) => {
-			if (!unfitted.has(element.id) || element.isDeleted || !isPost(element))
-				return element;
-			const box = fitPost(element, cardHeights.get(element.id));
-			if (box.width === element.width && box.height === element.height) return element;
-			fitted.add(element.id);
-			return newElementWith(element, box);
-		});
+		patchElements((el) => {
+			if (!unfitted.has(el.id) || el.isDeleted || !isPost(el)) return null;
+			const box = fitPost(el, cardHeights.get(el.id));
+			return box.width === el.width && box.height === el.height ? null : box;
+		}, "quiet");
 		unfitted.clear();
-		if (fitted.size > 0) sync.applyQuietly(elements, fitted);
 	};
 
-	/** A site's name, for its link and the export. */
-	const nameSite = (id: string, title: string) => {
-		const elements = api.getSceneElementsIncludingDeleted().map((element) => {
-			const data = element.id === id ? toSite(element) : null;
-			if (!data || data.title || !title) return element;
-			const customData = {
-				...element.customData,
-				...toCustomData({ ...data, title }),
-			};
-			return newElementWith(element, { customData });
-		});
-		if (elements.some((element, index) => element !== elementAt(index)))
-			sync.applyQuietly(elements, new Set([id]));
+	const interact = (id: string) => {
+		const site = sites.getSite(id);
+		if (!site) return;
+		sites.cancelOpening();
+		sites.hideHint();
+		if (!hasSiteViews()) return void openUrl(site.data.url);
+		if (!sites.canBeLive(id))
+			return showEditorNotice(
+				"Set this site's rotation and opacity back to use it here.",
+			);
+		sites.interact(id);
 	};
-	const elementAt = (index: number) => api.getSceneElementsIncludingDeleted()[index];
 
-	const live = createLiveSession({
+	const stopInteracting = () => {
+		sites.cancelOpening();
+		if (sites.stopInteracting()) focus();
+	};
+
+	sites.connect({
 		api,
-		root,
-		backdrop,
+		root: opts.root,
+		backdrop: opts.backdrop,
 		store,
-		underlay,
-		isDark,
-		onLoad: nameSite,
+		isDark: opts.isDark,
+		onLoad: (id, title) =>
+			title &&
+			patchElements((el) => {
+				const data = el.id === id ? toSite(el) : null;
+				return data && !data.title
+					? { customData: { ...el.customData, ...toCustomData({ ...data, title }) } }
+					: null;
+			}, "quiet"),
 		onPostHeight: (id, height) => {
 			cardHeights.set(id, height);
 			unfitted.add(id);
 			fitPosts();
 		},
-		onKey: (key, id) => {
-			if (key === "exit") stopInteracting();
-			else live.reload(id);
-		},
+		onKey: (key, id) => (key === "exit" ? stopInteracting() : sites.reload(id)),
+		getElementAt: (x, y) => bridge?.getElementAt(x, y) ?? null,
+		onInteract: interact,
 	});
-
-	// The bridge: what Excalidraw's own API has no way to do
-
-	const pastePlainText = async () => {
-		try {
-			bridge?.pasteText(await readText());
-		} catch (cause) {
-			console.warn("Could not read the clipboard.", cause);
-			showEditorNotice("The clipboard couldn't be read.");
-		}
-	};
 
 	bridge?.addMenuItems([
 		{
 			name: "reloadSite",
 			isShown: () => {
-				const site = getSelectedSite();
-				return site !== undefined && live.canBeLive(site.id);
+				const s = getSelectedSite();
+				return s !== undefined && sites.canBeLive(s.id);
 			},
 			onSelect: () => {
-				const site = getSelectedSite();
-				if (site) live.reload(site.id);
+				const s = getSelectedSite();
+				if (s) sites.reload(s.id);
 			},
 		},
-		{ name: "pastePlainText", after: "paste", onSelect: () => void pastePlainText() },
+		{
+			name: "pastePlainText",
+			after: "paste",
+			onSelect: () =>
+				void readText()
+					.then((t) => bridge?.pasteText(t))
+					.catch(() => showEditorNotice("The clipboard couldn't be read.")),
+		},
 	]);
 
 	bridge?.takeOverItems({
 		isItem: isSite,
-		isPlayer: (element) => getPlayer(toSite(element)?.url ?? "") !== null,
-		onPlayerClick: (id) => players.handleClick(id),
-		toView: createItemViews(),
+		isPlayer: (el) => getPlayer(toSite(el)?.url ?? "") !== null,
+		onPlayerClick: sites.handlePlayerClick,
 	});
 
-	// Excalidraw's own rule: Shift keeps an element's shape, and frees an image's.
 	bridge?.setResizeHandler((originals, handle, shiftKey) => {
-		const selected = getSelectedElements();
-		for (const post of selected.filter(isPost)) {
+		const selected = getSelected();
+		for (const post of selected) {
+			if (!isPost(post)) continue;
 			const start = originals.get(post.id);
 			const { width } = fitPost(post, undefined);
-			// As wide as before, it keeps its height: undone, its card wouldn't
-			// report again. One that changed meanwhile is fitted afterwards.
 			const height = start?.width === width ? start.height : cardHeights.get(post.id);
-			// Several scale as one, each from its own corner.
 			const from = selected.length === 1 ? start : undefined;
 			mutateElement(post, fitPost(post, height, from, from && handle));
 		}
-		const element = handle === "rotation" ? undefined : getSelectedSite();
-		const start = element && originals.get(element.id);
-		const customData = start && resizeSiteData(start, element.width, shiftKey);
+		const el = handle === "rotation" ? undefined : getSelectedSite();
+		const start = el && originals.get(el.id);
+		const customData = start && resizeSiteData(start, el.width, shiftKey);
 		if (!customData) return;
-		// In place, like Excalidraw's own resize: one undo reverts both.
-		mutateElement(element, { customData });
-		live.recapture(element.id);
+		mutateElement(el, { customData });
+		sites.recapture(el.id);
 	});
-
-	// Places
-
-	const toScene = ({ clientX, clientY }: Point) =>
-		viewportCoordsToSceneCoords({ clientX, clientY }, api.getAppState());
-
-	let lastPoint: Point | undefined;
-
-	const focus = () => container.focus({ preventScroll: true });
-
-	/** The same place on the board, wherever the view is by then. */
-	const holdPoint = (point: Point) => {
-		const { x, y } = toScene(point);
-		return (): Point => {
-			const { scrollX, scrollY, zoom, offsetLeft, offsetTop } = api.getAppState();
-			return {
-				clientX: (x + scrollX) * zoom.value + offsetLeft,
-				clientY: (y + scrollY) * zoom.value + offsetTop,
-			};
-		};
-	};
-
-	const viewCenter = (): Point => {
-		const { offsetLeft, offsetTop, width, height } = api.getAppState();
-		return { clientX: offsetLeft + width / 2, clientY: offsetTop + height / 2 };
-	};
-
-	const isInView = (box: Box) => {
-		const { scrollX, scrollY, zoom, width, height } = api.getAppState();
-		return (
-			box.x + scrollX >= 0 &&
-			box.y + scrollY >= 0 &&
-			(box.x + box.width + scrollX) * zoom.value <= width &&
-			(box.y + box.height + scrollY) * zoom.value <= height
-		);
-	};
 
 	const place = ({ items, files, failed }: Intake, point?: Point) => {
 		if (destroyed) return;
 		if (failed > 0)
-			showEditorNotice(`${plural(failed, "image")} couldn't be added to the canvas.`);
+			showEditorNotice(
+				`${failed} image${failed === 1 ? "" : "s"} couldn't be added to the canvas.`,
+			);
 		if (items.length === 0) return;
 		if (files.length > 0) api.addFiles(files);
 		const boxes = layoutAround(items, 0, 0);
 		const size = boundsOf(boxes) ?? { width: 0, height: 0 };
-		// Dropped things go where they were dropped; the rest find free space.
+		const s = api.getAppState();
 		const center = point
 			? toScene(point)
-			: findFreeCenter(size, toScene(viewCenter()), api.getSceneElements());
+			: findFreeCenter(
+					size,
+					toScene({
+						clientX: s.offsetLeft + s.width / 2,
+						clientY: s.offsetTop + s.height / 2,
+					}),
+					api.getSceneElements(),
+				);
 		const elements = toElements(
 			items,
-			boxes.map((box) => ({ ...box, x: box.x + center.x, y: box.y + center.y })),
+			boxes.map((b) => ({ ...b, x: b.x + center.x, y: b.y + center.y })),
 		);
-		// Sites go under everything, so drawings stay on top of them.
-		const under = elements.filter(isSite);
-		const over = elements.filter((element) => !isSite(element));
 		const current = api.getSceneElementsIncludingDeleted();
 		const lastSite = current.findLastIndex(isSite);
 		api.updateScene({
 			elements: [
 				...current.slice(0, lastSite + 1),
-				...under,
+				...elements.filter(isSite),
 				...current.slice(lastSite + 1),
-				...over,
+				...elements.filter((el) => !isSite(el)),
 			],
 			appState: {
 				selectedElementIds: Object.fromEntries(
-					// A label is part of its shape.
 					elements
-						.filter((element) => !("containerId" in element && element.containerId))
+						.filter((el) => !("containerId" in el && el.containerId))
 						.map(({ id }) => [id, true as const]),
 				),
 			},
 			captureUpdate: CaptureUpdateAction.IMMEDIATELY,
 		});
 		api.setActiveTool({ type: "selection" });
-		const block = {
-			...size,
-			x: center.x - size.width / 2,
-			y: center.y - size.height / 2,
-		};
+		const bx = center.x - size.width / 2;
+		const by = center.y - size.height / 2;
+		const inView =
+			bx + s.scrollX >= 0 &&
+			by + s.scrollY >= 0 &&
+			(bx + size.width + s.scrollX) * s.zoom.value <= s.width &&
+			(by + size.height + s.scrollY) * s.zoom.value <= s.height;
 		if (point) focus();
-		else if (!isInView(block))
-			api.scrollToContent(elements, { animate: true, duration: 250 });
+		else if (!inView) api.scrollToContent(elements, { animate: true, duration: 250 });
 	};
 
 	const setZoom = (value: number) => {
-		const appState = api.getAppState();
-		const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
-		// Keeps the middle of the view where it is.
-		const shift = 1 / zoom - 1 / appState.zoom.value;
+		const s = api.getAppState();
+		const zoom = Math.min(30, Math.max(0.1, value));
+		const shift = 1 / zoom - 1 / s.zoom.value;
 		api.updateScene({
 			appState: {
 				zoom: { value: zoom as NormalizedZoomValue },
-				scrollX: appState.scrollX + (appState.width / 2) * shift,
-				scrollY: appState.scrollY + (appState.height / 2) * shift,
+				scrollX: s.scrollX + (s.width / 2) * shift,
+				scrollY: s.scrollY + (s.height / 2) * shift,
 			},
 			captureUpdate: CaptureUpdateAction.NEVER,
 		});
 	};
 
-	// Sites
-
-	/** Embeds looked at: only ones that changed are looked at again. */
-	const seenEmbeds = new Map<string, { link: unknown; customData: unknown }>();
-
-	/**
-	 * Makes pasted embeds, and ones whose link was edited, the sites they stand
-	 * for. A pasted one's data is part of its paste; an edited link and its data
-	 * are one undo step.
-	 */
-	const adoptEmbeds = (elements: readonly OrderedExcalidrawElement[]) => {
-		const adopted = new Map<string, Record<string, unknown>>();
-		for (const element of elements) {
-			if (element.type !== "embeddable" || element.isDeleted) continue;
-			const { id, link, customData } = element;
-			const seen = seenEmbeds.get(id);
-			if (seen?.link === link && seen.customData === customData) continue;
-			seenEmbeds.set(id, { link, customData });
-			const data = toAdoptedData(element);
-			if (!data) continue;
-			// Excalidraw changes a link in place, not captured yet: this joins it.
-			if (seen && seen.link !== link) {
-				bridge?.captureNextChange();
-				mutateElement(element, { customData: data });
-			} else adopted.set(id, data);
-		}
-		if (adopted.size === 0) return;
-		api.updateScene({
-			elements: api.getSceneElementsIncludingDeleted().map((element) => {
-				const customData = adopted.get(element.id);
-				return customData ? newElementWith(element, { customData }) : element;
-			}),
-			captureUpdate: CaptureUpdateAction.NEVER,
-		});
-	};
-
-	const interact = (id: string) => {
-		const site = underlay.getSite(id);
-		if (!site) return;
-		players.cancelOpening();
-		players.hideHint();
-		if (!hasSiteViews()) {
-			void openUrl(site.data.url);
-			return;
-		}
-		if (!live.canBeLive(id)) {
-			showEditorNotice("Set this site's rotation and opacity back to use it here.");
-			return;
-		}
-		live.interact(id);
-	};
-
-	const activate = (id: string) => {
-		const player = getPlayer(underlay.getSite(id)?.data.url ?? "");
-		if (player?.provider === "youtube" && live.canBeLive(id)) live.toggleVideo(id);
-		interact(id);
-	};
-
-	const stopInteracting = () => {
-		players.cancelOpening();
-		if (live.stopInteracting()) focus();
-	};
-
-	const players = createPlayerSession({
-		root,
-		getPointed: (event) => {
-			const { activeTool } = api.getAppState();
-			const onCanvas = event.target instanceof HTMLCanvasElement;
-			if (activeTool.type !== "selection" || !onCanvas) return null;
-			const { x, y } = toScene(event);
-			const element = bridge?.getElementAt(x, y);
-			return element ? { element, x, y } : null;
-		},
-		isInteracting: () => store.getState().interactiveId !== "",
-		setHint: (hintId) => syncBoard(store, { hintId }),
-		toggle: (id) => {
-			const player = getPlayer(underlay.getSite(id)?.data.url ?? "");
-			if (player?.provider === "youtube" && live.canBeLive(id)) live.toggleVideo(id);
-		},
-		interact,
-	});
-
-	// Export
-
-	const renderExport = () => {
-		const { selectedElementIds } = api.getAppState();
-		const all = api.getSceneElements();
-		const selected = all.filter(
-			(element) =>
-				selectedElementIds[element.id] ||
-				(element.type === "text" &&
-					element.containerId !== null &&
-					selectedElementIds[element.containerId]) ||
-				(element.frameId !== null && selectedElementIds[element.frameId]),
-		);
-		return renderPng({
-			elements: selected.length > 0 ? selected : all,
-			files: api.getFiles(),
-			background: store.getState().background,
-			dark: isDark(),
-		});
-	};
-
-	const exportWith = async (use: (pngBase64: string) => Promise<void>) => {
-		if (api.getSceneElements().length === 0) {
-			showEditorNotice("There is nothing on this canvas yet.");
-			return;
-		}
-		try {
-			await use(await toBase64(await renderExport()));
-		} catch (cause) {
-			console.error("Could not export the board.", cause);
-			showEditorNotice("The canvas couldn't be exported.");
-		}
-	};
-
-	/** Runs `take` with word of it on screen, as fetching can take a while. */
 	const addFromWeb = async (take: () => Promise<Intake>, point: Point, slow: boolean) => {
-		const getPoint = holdPoint(point);
+		const { x, y } = toScene(point);
 		if (slow) showEditorNotice("Adding the image...");
 		try {
-			place(await take(), getPoint());
+			const intake = await take();
+			const s = api.getAppState();
+			place(intake, {
+				clientX: (x + s.scrollX) * s.zoom.value + s.offsetLeft,
+				clientY: (y + s.scrollY) * s.zoom.value + s.offsetTop,
+			});
 		} catch (cause) {
 			console.warn("Could not add from the web.", cause);
 			showEditorNotice("That image couldn't be added.");
+		}
+	};
+
+	const exportWith = async (deliver: (pngBase64: string) => Promise<void>) => {
+		const all = api.getSceneElements();
+		if (all.length === 0) return showEditorNotice("There is nothing on this canvas yet.");
+		const { selectedElementIds: sel } = api.getAppState();
+		const picked = all.filter(
+			(el) =>
+				sel[el.id] ||
+				(el.type === "text" && el.containerId !== null && sel[el.containerId]) ||
+				(el.frameId !== null && sel[el.frameId]),
+		);
+		try {
+			const blob = await renderPng({
+				elements: picked.length > 0 ? picked : all,
+				files: api.getFiles(),
+				background: store.getState().background,
+				dark: opts.isDark(),
+			});
+			await deliver(await toBase64(blob));
+		} catch (cause) {
+			console.error("Could not export the board.", cause);
+			showEditorNotice("The canvas couldn't be exported.");
 		}
 	};
 
@@ -476,31 +362,94 @@ export const createCanvasSession = ({
 		files: BinaryFiles,
 	) => {
 		if (appState.isLoading) return;
-		if (appState.activeTool.type !== "selection") players.hideHint();
-		const sites = underlay.setElements(elements);
-		if (sites) {
-			onSites(sites);
-			const { interactiveId } = store.getState();
-			if (interactiveId && !underlay.getSite(interactiveId)) stopInteracting();
+		if (appState.activeTool.type !== "selection") sites.hideHint();
+		const bg = store.getState().background;
+		const sig = sceneSignature(elements);
+		const elementsChanged = sig !== lastSceneSig || elements.length !== lastSceneLen;
+		let sitesMoved = false;
+
+		if (elementsChanged) {
+			lastSceneSig = sig;
+			lastSceneLen = elements.length;
+			uiDirty = true;
+			lastEmpty = elements.every(({ isDeleted }) => isDeleted);
+			const res = sites.setElements(elements);
+			sitesMoved = res.moved;
+			if (res.sites) {
+				onSites(res.sites);
+				const { interactiveId } = store.getState();
+				if (interactiveId && !sites.getSite(interactiveId)) stopInteracting();
+				const ids = new Set(res.sites.map((s) => s.id));
+				for (const id of cardHeights.keys()) if (!ids.has(id)) cardHeights.delete(id);
+			}
+			if (res.adopt.length > 0) {
+				const pending = new Map<string, Record<string, unknown>>();
+				for (const { el, data, editedLink } of res.adopt) {
+					if (editedLink) {
+						bridge?.captureNextChange();
+						mutateElement(el, { customData: data });
+					} else pending.set(el.id, data);
+				}
+				if (pending.size > 0)
+					patchElements(
+						(el) => (pending.has(el.id) ? { customData: pending.get(el.id) } : null),
+						"never",
+					);
+			}
 		}
+
+		// Skip selection/style derivation during drags; when nothing is selected on a drawing
+		// tool, describeUi does zero element scans so default-style picker updates still reflect.
+		let hasSelected = false;
+		for (const id in appState.selectedElementIds) {
+			if (appState.selectedElementIds[id]) {
+				hasSelected = true;
+				break;
+			}
+		}
+		const needUi =
+			appState.cursorButton !== "down" &&
+			(uiDirty ||
+				!hasSelected ||
+				appState.selectedElementIds !== lastSelectedIds ||
+				appState.activeTool !== lastTool);
+		const uiPatch = needUi
+			? ((uiDirty = false),
+				(lastSelectedIds = appState.selectedElementIds),
+				(lastTool = appState.activeTool),
+				describeUi(elements, appState))
+			: undefined;
+
 		syncBoard(store, {
 			tool: appState.activeTool.type,
 			toolLocked: appState.activeTool.locked,
 			zoom: appState.zoom.value,
 			grid: appState.gridModeEnabled,
-			empty: elements.every(({ isDeleted }) => isDeleted),
+			empty: lastEmpty,
 			history: bridge?.getHistory() ?? { canUndo: false, canRedo: false },
-			selection: describeSelection(elements, appState),
-			style: describeStyle(elements, appState),
+			...uiPatch,
 		});
-		live.schedule();
+
+		// Re-evaluate live sites on site moves (including deleting the last site) or site selection changes.
+		if (sitesMoved || sites.hasSites()) {
+			let selKey = "";
+			if (sites.hasSites()) {
+				for (const id in appState.selectedElementIds)
+					if (appState.selectedElementIds[id] && sites.getSite(id)) selKey += `${id},`;
+			}
+			if (sitesMoved || selKey !== lastSiteSelKey) {
+				lastSiteSelKey = selKey;
+				sites.schedule(true);
+			}
+		}
+
+		// Never gate persistence on a lossy hash; board-file already does exact zero-alloc dirty checks.
 		sync.handleChange({
 			elements,
 			files,
-			background: store.getState().background,
+			background: bg,
 			grid: appState.gridModeEnabled,
 		});
-		adoptEmbeds(elements);
 		fitPosts();
 	};
 
@@ -511,20 +460,19 @@ export const createCanvasSession = ({
 			api.getFiles(),
 		);
 
-	const controller: CanvasController = {
+	const controller = {
 		focus,
-		setTool: (type) => {
+		setTool: (type: CanvasTool) => {
 			api.setActiveTool({ type, locked: api.getAppState().activeTool.locked });
 			focus();
 		},
 		toggleToolLock: () => {
 			const { activeTool } = api.getAppState();
-			if (activeTool.type === "custom") return;
-			api.setActiveTool({ type: activeTool.type, locked: !activeTool.locked });
-			focus();
+			if (activeTool.type !== "custom")
+				api.setActiveTool({ type: activeTool.type, locked: !activeTool.locked });
 		},
-		run: (name, value) => bridge?.run(name, value),
-		zoomBy: (factor) => setZoom(api.getAppState().zoom.value * factor),
+		run: (name: CanvasActionName, value?: unknown) => bridge?.run(name, value),
+		zoomBy: (factor: number) => setZoom(api.getAppState().zoom.value * factor),
 		resetZoom: () => setZoom(1),
 		zoomToFit: () => {
 			api.scrollToContent(api.getSceneElements(), {
@@ -541,69 +489,72 @@ export const createCanvasSession = ({
 				appState: { gridModeEnabled: !api.getAppState().gridModeEnabled },
 				captureUpdate: CaptureUpdateAction.NEVER,
 			}),
-		setBackground,
+		setBackground: (background: string) => {
+			store.setState({ background });
+			notifyChange();
+		},
 		openHelp: () => api.updateScene({ appState: { openDialog: { name: "help" } } }),
-		addLibraryItems: async (items, point) => {
+		addLibraryItems: async (items: readonly LibraryItem[], point?: Point) => {
 			const path = getBoardFile(fileId)?.path;
 			if (path) place(await intakeLibrary(items, path), point);
 		},
-		addImages: async (blobs, point) => place(await intakeImages(blobs), point),
-		addLinks: (urls) =>
-			addFromWeb(
+		addImages: async (blobs: readonly Blob[], point?: Point) =>
+			place(await intakeImages(blobs), point),
+		addLinks: (urls: readonly string[]) => {
+			const s = api.getAppState();
+			return addFromWeb(
 				() => intakeLinks(urls),
-				lastPoint ?? viewCenter(),
+				lastPoint ?? {
+					clientX: s.offsetLeft + s.width / 2,
+					clientY: s.offsetTop + s.height / 2,
+				},
 				urls.some(isImageLink),
-			),
-		addImageUrl: (url, point) => addFromWeb(() => intakeImageUrl(url), point, true),
-		updateSite: (id, change) =>
-			api.updateScene({
-				elements: api.getSceneElementsIncludingDeleted().map((element) => {
-					const data = element.id === id ? toSite(element) : null;
-					if (!data) return element;
-					return newElementWith(element, {
-						customData: {
-							...element.customData,
-							...toCustomData({ ...data, ...change }),
-						},
-					});
-				}),
-				captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-			}),
-		reloadSite: live.reload,
+			);
+		},
+		addImageUrl: (url: string, point: Point) =>
+			addFromWeb(() => intakeImageUrl(url), point, true),
+		updateSite: (id: string, change: Partial<Pick<SiteData, "mode" | "siteWidth">>) =>
+			patchElements((el) => {
+				const data = el.id === id ? toSite(el) : null;
+				return data
+					? { customData: { ...el.customData, ...toCustomData({ ...data, ...change }) } }
+					: null;
+			}, "undo"),
+		reloadSite: sites.reload,
 		interact,
-		activate,
+		activate: (id: string) => {
+			if (
+				getPlayer(sites.getSite(id)?.data.url ?? "")?.provider === "youtube" &&
+				sites.canBeLive(id)
+			)
+				sites.toggleVideo(id);
+			interact(id);
+		},
 		stopInteracting,
 		organize: () => {
-			const { selectedElementIds } = api.getAppState();
-			const selectedIds = new Set(
-				Object.keys(selectedElementIds).filter((id) => selectedElementIds[id]),
-			);
-			const elements = api.getSceneElementsIncludingDeleted();
-			// One selected thing has nothing to line up with: tidy the board.
+			const { selectedElementIds: sel } = api.getAppState();
+			const ids = new Set(Object.keys(sel).filter((id) => sel[id]));
 			const moves = organizeElements(
-				elements,
-				selectedIds.size > 1 ? selectedIds : new Set(),
+				api.getSceneElementsIncludingDeleted(),
+				ids.size > 1 ? ids : new Set(),
 			);
-			if (moves.size === 0) return;
-			api.updateScene({
-				elements: elements.map((element) => {
-					const move = moves.get(element.id);
-					return move ? newElementWith(element, move) : element;
-				}),
-				captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-			});
+			if (moves.size > 0) patchElements((el) => moves.get(el.id) ?? null, "undo");
 		},
-		saveImage: async (imageId) => {
+		saveImage: async (imageId: string) => {
 			const file = api.getFiles()[imageId];
 			if (!file) return;
-			const extension = file.mimeType.split("/")[1]?.split("+")[0] ?? "png";
+			const ext = (file.mimeType.split("/")[1]?.split("+")[0] ?? "png").replace(
+				"jpeg",
+				"jpg",
+			);
 			try {
-				const response = await fetch(file.dataURL);
-				const path = await saveToDownloads(
-					`image.${extension.replace("jpeg", "jpg")}`,
-					await toBase64(await response.blob()),
+				const b64 =
+					file.dataURL.split(",")[1] ??
+					(await toBase64(await (await fetch(file.dataURL)).blob()));
+				showSaved(
+					await saveToDownloads(`image.${ext}`, b64),
+					"Image saved to Downloads.",
 				);
-				showSaved(path, "Image saved to Downloads.");
 			} catch (cause) {
 				console.error("Could not save the image.", cause);
 				showEditorNotice("The image couldn't be saved.");
@@ -627,30 +578,22 @@ export const createCanvasSession = ({
 	return {
 		controller,
 		commit: sync.commit,
-		setActive: live.setActive,
-		loadPictures: live.loadPictures,
-		themeChanged: live.schedule,
+		setActive: sites.setActive,
+		themeChanged: () => sites.schedule(true),
 		getSelectedSiteId: () => getSelectedSite()?.id,
 		handleChange,
 		notifyChange,
-		handleView: (scrollX: number, scrollY: number, zoom: number) => {
-			// Whatever is under the pointer now, it was not moved there.
-			players.hideHint();
-			underlay.setView({ scrollX, scrollY, zoom });
-			live.schedule();
-		},
+		handleView: (scrollX: number, scrollY: number, zoom: number) =>
+			sites.setView({ scrollX, scrollY, zoom }),
 		handlePointerMove: (event: PointerEvent) => {
 			lastPoint = { clientX: event.clientX, clientY: event.clientY };
-			players.handlePointerMove(event);
-			// Dragging or drawing over a site is not a wish to see it live.
-			const { x, y } = toScene(event);
-			live.setHoverCandidate(event.buttons === 0 ? underlay.getSiteAt(x, y) : undefined);
+			sites.handlePointerMove(event);
 		},
 		handlePointerLeave: () => {
-			live.setHoverCandidate(undefined);
-			players.hideHint();
+			if (!sites.hasSites()) return;
+			sites.setHoverCandidate(undefined);
+			sites.hideHint();
 		},
-		/** A link on an element: a note, a web page or another file. */
 		openLink: async (href: string) => {
 			const path = getBoardFile(fileId)?.path;
 			if (!path) return;
@@ -665,8 +608,7 @@ export const createCanvasSession = ({
 		destroy: () => {
 			sync.destroy();
 			destroyed = true;
-			players.destroy();
-			live.destroy();
+			sites.destroy();
 		},
 	};
 };

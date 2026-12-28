@@ -1,45 +1,60 @@
-// Live sites on a canvas board. Each one is a WKWebView behind the app's own
-// transparent page, which leaves a hole where the site shows. Most sites refuse
-// to load in an <iframe>, and a view of their own also keeps them away from the
-// app's bridge.
-//
-// The page talks to this file directly (src/mainview/lib/site-views.ts) through
-// a script message handler: positions change on every frame of a pan, too often
-// for a round trip through Bun.
+// Live sites on a canvas board: WKWebViews behind the transparent app page.
+// The page sends positions straight here (src/mainview/lib/site-views.ts)
+// because a round trip through Bun is too slow to follow a pan.
 
 #import <Cocoa/Cocoa.h>
+#import <ImageIO/ImageIO.h>
 #import <QuartzCore/QuartzCore.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <WebKit/WebKit.h>
 #import <objc/runtime.h>
 
 static NSString *const kHandlerName = @"glassruneSites";
-// Sites keep their cookies apart from the app's own page.
 static NSString *const kDataStoreId = @"6E0B7F3C-52C4-4B8E-9C41-0E5B5A1D7A10";
-static const NSTimeInterval kSettleDelay = 0.15;
-
-// Runs in a world of its own, where a site can't reach the handler.
-static NSString *const kPostWorld = @"glassrune";
-// An X post tells whoever embeds it how tall its card is.
+static NSString *const kWorldName = @"glassrune";
 static NSString *const kPostScript =
     @"addEventListener('message',({data})=>{const m=data?.['twttr.embed'];"
      "if(m?.method==='twttr.private.resize')"
      "webkit.messageHandlers.height.postMessage(Number(m.params?.[0]?.height)||0)})";
-// YouTube's player element carries its own API.
+static NSString *const kVideoScript =
+    @"for(const e of['play','pause','ended'])"
+     "addEventListener(e,({target})=>{if(target instanceof HTMLMediaElement)"
+     "webkit.messageHandlers.playing.postMessage(e==='play')},true)";
 static NSString *const kToggleVideo =
     @"(()=>{const p=document.getElementById('movie_player');if(!p?.playVideo)return;"
      "[1,3].includes(p.getPlayerState())?p.pauseVideo():p.playVideo()})()";
 
-// Lays the page out at (view size / scale) and draws it at `scale`, without a
-// new layout when the scale changes. `pageZoom` is the public second best.
+// Lays the page out at (view size / scale) and draws it at `scale` without relayout.
 @interface WKWebView (GlassrunePrivate)
 - (void)_setLayoutMode:(NSUInteger)mode;
 - (void)_setViewScale:(CGFloat)scale;
 @end
-static const NSUInteger kLayoutFromViewScale = 2;
 
-static NSRect rectFrom(NSDictionary *value) {
-  return NSMakeRect([value[@"x"] doubleValue], [value[@"y"] doubleValue],
-                    [value[@"width"] doubleValue], [value[@"height"] doubleValue]);
+static WKWebsiteDataStore *sharedDataStore(void) {
+  static WKWebsiteDataStore *store;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    store = [WKWebsiteDataStore
+        dataStoreForIdentifier:[[NSUUID alloc] initWithUUIDString:kDataStoreId]];
+  });
+  return store;
+}
+
+static WKUserScript *sharedScript(NSString *source) {
+  return [[WKUserScript alloc] initWithSource:source
+                                injectionTime:WKUserScriptInjectionTimeAtDocumentStart
+                             forMainFrameOnly:YES
+                               inContentWorld:[WKContentWorld worldWithName:kWorldName]];
+}
+
+static NSRect rectFrom(NSDictionary *dict) {
+  return NSMakeRect([dict[@"x"] doubleValue], [dict[@"y"] doubleValue],
+                    [dict[@"width"] doubleValue], [dict[@"height"] doubleValue]);
+}
+
+static BOOL rectNear(NSRect a, NSRect b) {
+  return fabs(a.origin.x - b.origin.x) < 0.25 && fabs(a.origin.y - b.origin.y) < 0.25 &&
+         fabs(a.size.width - b.size.width) < 0.25 && fabs(a.size.height - b.size.height) < 0.25;
 }
 
 static BOOL isWebURL(NSURL *url) {
@@ -47,7 +62,6 @@ static BOOL isWebURL(NSURL *url) {
   return [scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"];
 }
 
-/// Top-left origin, like the page. Never takes a click itself: the page is on top.
 @interface GlassruneSiteHost : NSView
 @end
 @implementation GlassruneSiteHost
@@ -56,37 +70,30 @@ static BOOL isWebURL(NSURL *url) {
 @end
 
 @class GlassruneSites;
-
 static char kTakesImages;
-
-/// Whether the page handles images dropped from Finder itself, as a board does.
-/// Used by app_integration.m.
 bool glassrune_page_takes_images(id page) {
   return [objc_getAssociatedObject(page, &kTakesImages) boolValue];
 }
 
 @interface GlassruneSite
     : GlassruneSiteHost <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
-@property(nonatomic, copy) NSString *siteId;
+@property(nonatomic, copy) NSString *siteId, *address;
 @property(nonatomic, copy) NSURLRequest *request;
-@property(nonatomic, copy) NSString *address;
 @property(nonatomic, strong) WKWebView *webView;
 @property(nonatomic, weak) GlassruneSites *sites;
-@property(nonatomic) CGFloat scale;
-/// Play the video as soon as its player is ready.
-@property(nonatomic) BOOL playOnLoad;
-@property(nonatomic) BOOL loaded;
+@property(nonatomic) CGFloat scale, settledScale, radius;
+@property(nonatomic) BOOL playOnLoad, loaded, needsSettle;
 @end
 
-/// The sites of one window.
 @interface GlassruneSites : NSObject <WKScriptMessageHandlerWithReply>
 @property(nonatomic, weak) WKWebView *page;
 @property(nonatomic, strong) GlassruneSiteHost *host;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, GlassruneSite *> *views;
-/// The site the person is using: it gets the mouse and the keyboard.
+@property(nonatomic, copy) NSArray<NSString *> *lastOrder;
 @property(nonatomic, weak) GlassruneSite *active;
-/// Parts of the page above the active site that keep their own clicks.
 @property(nonatomic, copy) NSArray<NSValue *> *covered;
+@property(nonatomic) NSRect lastClip;
+@property(nonatomic) CGFloat lastContentHeight;
 @property(nonatomic) BOOL pressed;
 @property(nonatomic, strong) id monitor;
 - (void)send:(NSDictionary *)event;
@@ -95,111 +102,113 @@ bool glassrune_page_takes_images(id page) {
 @implementation GlassruneSite
 
 - (instancetype)initWithId:(NSString *)siteId request:(NSURLRequest *)request {
-  self = [super initWithFrame:NSZeroRect];
-  if (!self) return nil;
+  if (!(self = [super initWithFrame:NSZeroRect])) return nil;
   _siteId = [siteId copy];
   _request = [request copy];
+  _radius = -1;
   self.wantsLayer = YES;
   self.layer.masksToBounds = YES;
 
-  WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
-  configuration.websiteDataStore =
-      [WKWebsiteDataStore dataStoreForIdentifier:[[NSUUID alloc] initWithUUIDString:kDataStoreId]];
-  // Only an embedded player may start by itself, after a click on the board.
-  BOOL isVideo = [request.URL.host isEqualToString:@"www.youtube.com"];
-  configuration.mediaTypesRequiringUserActionForPlayback =
+  WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+  config.websiteDataStore = sharedDataStore();
+  NSString *host = request.URL.host;
+  BOOL isVideo = [host isEqualToString:@"www.youtube.com"];
+  config.mediaTypesRequiringUserActionForPlayback =
       isVideo ? WKAudiovisualMediaTypeNone : WKAudiovisualMediaTypeAll;
-  if ([request.URL.host isEqualToString:@"platform.twitter.com"]) {
-    WKContentWorld *world = [WKContentWorld worldWithName:kPostWorld];
-    WKUserContentController *controller = configuration.userContentController;
-    [controller addUserScript:[[WKUserScript alloc]
-                                    initWithSource:kPostScript
-                                     injectionTime:WKUserScriptInjectionTimeAtDocumentStart
-                                  forMainFrameOnly:YES
-                                    inContentWorld:world]];
-    [controller addScriptMessageHandler:self contentWorld:world name:@"height"];
+  WKContentWorld *world = [WKContentWorld worldWithName:kWorldName];
+  if ([host isEqualToString:@"platform.twitter.com"]) {
+    [config.userContentController addUserScript:sharedScript(kPostScript)];
+    [config.userContentController addScriptMessageHandler:self contentWorld:world name:@"height"];
+  } else if (isVideo) {
+    [config.userContentController addUserScript:sharedScript(kVideoScript)];
+    [config.userContentController addScriptMessageHandler:self contentWorld:world name:@"playing"];
   }
-  // Without a Safari version many sites call this an unsupported browser.
-  configuration.applicationNameForUserAgent = @"Version/18.6 Safari/605.1.15";
-  configuration.preferences.elementFullscreenEnabled = YES;
+  config.applicationNameForUserAgent = @"Version/18.6 Safari/605.1.15";
+  config.preferences.elementFullscreenEnabled = YES;
 
-  _webView = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:configuration];
+  _webView = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:config];
   _webView.navigationDelegate = self;
   _webView.UIDelegate = self;
-  if ([_webView respondsToSelector:@selector(_setLayoutMode:)]) {
-    [_webView _setLayoutMode:kLayoutFromViewScale];
-  }
+  _webView.allowsBackForwardNavigationGestures = NO;
+  if ([_webView respondsToSelector:@selector(_setLayoutMode:)]) [_webView _setLayoutMode:2];
   [self addSubview:_webView];
   [_webView loadRequest:request];
   return self;
 }
 
-/// Follows the page at once by stretching the picture, then settles on the
-/// real size once the zoom rests.
-- (void)placeAt:(NSRect)frame scale:(CGFloat)scale radius:(CGFloat)radius {
+- (void)placeAt:(NSRect)frame scale:(CGFloat)scale radius:(CGFloat)radius hidden:(BOOL)hidden {
   BOOL first = NSIsEmptyRect(self.webView.frame);
-  BOOL resized = !NSEqualSizes(frame.size, self.frame.size) || scale != self.scale;
-  if (!NSEqualRects(frame, self.frame)) self.frame = frame;
-  self.layer.cornerRadius = radius;
-  if (!resized && !first) return;
-  self.scale = scale;
-  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(settle) object:nil];
-  if (first) {
-    [self settle];
+  CGSize settled = self.webView.frame.size;
+  BOOL resized = fabs(frame.size.width - settled.width) >= 0.5 ||
+                 fabs(frame.size.height - settled.height) >= 0.5 ||
+                 fabs(scale - self.settledScale) >= 0.005;
+  if (!rectNear(frame, self.frame)) self.frame = frame;
+  if (fabs(radius - self.radius) >= 0.25) {
+    self.radius = radius;
+    self.layer.cornerRadius = radius;
+  }
+  BOOL unhid = self.hidden && !hidden;
+  if (self.hidden != hidden) self.hidden = hidden;
+  if (!resized && !first) {
+    self.scale = scale;
+    if (self.needsSettle) {
+      [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(settle) object:nil];
+      self.needsSettle = NO;
+      self.layer.sublayerTransform = CATransform3DIdentity;
+    }
     return;
   }
+  self.scale = scale;
+  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(settle) object:nil];
+  // Always size the webView on first placement (so offscreen snapshots never capture NSZeroRect)
+  // and settle immediately when unhiding at a changed size.
+  if (first || unhid) { [self settle]; return; }
+  if (hidden) { self.needsSettle = YES; return; }
   CGSize from = self.webView.frame.size;
   self.layer.sublayerTransform = CATransform3DMakeScale(
       frame.size.width / MAX(from.width, 1), frame.size.height / MAX(from.height, 1), 1);
-  [self performSelector:@selector(settle) withObject:nil afterDelay:kSettleDelay
+  self.needsSettle = YES;
+  [self performSelector:@selector(settle) withObject:nil afterDelay:0.15
                 inModes:@[ NSRunLoopCommonModes ]];
 }
 
 - (void)settle {
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(settle) object:nil];
   if (NSIsEmptyRect(self.bounds)) return;
+  self.needsSettle = NO;
+  self.settledScale = self.scale;
   self.layer.sublayerTransform = CATransform3DIdentity;
-  self.webView.frame = self.bounds;
-  if ([self.webView respondsToSelector:@selector(_setViewScale:)]) {
-    [self.webView _setViewScale:self.scale];
-  } else {
-    self.webView.pageZoom = self.scale;
-  }
+  if (!rectNear(self.webView.frame, self.bounds)) self.webView.frame = self.bounds;
+  if ([self.webView respondsToSelector:@selector(_setViewScale:)]) [self.webView _setViewScale:self.scale];
+  else self.webView.pageZoom = self.scale;
 }
 
 - (void)close {
   [NSObject cancelPreviousPerformRequestsWithTarget:self];
-  // It holds on to its handler, which is this view.
-  [self.webView.configuration.userContentController removeAllScriptMessageHandlers];
+  WKUserContentController *controller = self.webView.configuration.userContentController;
+  [controller removeAllScriptMessageHandlers];
+  [controller removeAllUserScripts];
   self.webView.navigationDelegate = nil;
   self.webView.UIDelegate = nil;
   [self.webView stopLoading];
   [self.webView removeFromSuperview];
+  self.webView = nil;
   [self removeFromSuperview];
 }
 
-- (void)report:(NSString *)type {
-  [self.sites send:@{@"type" : type, @"id" : self.siteId}];
+- (void)report:(NSString *)type { [self.sites send:@{@"type" : type, @"id" : self.siteId}]; }
+- (void)reload { if (self.loaded) [self.webView reloadFromOrigin]; else [self.webView loadRequest:self.request]; }
+- (void)toggleVideo {
+  if (!self.loaded) { self.playOnLoad = YES; return; }
+  [self.webView evaluateJavaScript:kToggleVideo completionHandler:nil];
 }
 
 - (void)userContentController:(WKUserContentController *)controller
       didReceiveScriptMessage:(WKScriptMessage *)message {
-  if (![message.body isKindOfClass:NSNumber.class]) return;
-  [self.sites send:@{@"type" : @"height", @"id" : self.siteId, @"height" : message.body}];
-}
-
-/// Past the cache, or from the start when it never loaded.
-- (void)reload {
-  if (self.loaded) [self.webView reloadFromOrigin];
-  else [self.webView loadRequest:self.request];
-}
-
-- (void)toggleVideo {
-  if (!self.loaded) {
-    self.playOnLoad = YES;
-    return;
-  }
-  [self.webView evaluateJavaScript:kToggleVideo completionHandler:nil];
+  if ([message.name isEqualToString:@"height"] && [message.body isKindOfClass:NSNumber.class])
+    [self.sites send:@{@"type" : @"height", @"id" : self.siteId, @"height" : message.body}];
+  else if ([message.name isEqualToString:@"playing"] && [message.body isKindOfClass:NSNumber.class])
+    [self.sites send:@{@"type" : @"playing", @"id" : self.siteId, @"playing" : message.body}];
 }
 
 - (void)webView:(WKWebView *)webView
@@ -216,43 +225,22 @@ bool glassrune_page_takes_images(id page) {
   self.loaded = YES;
   if (self.playOnLoad) [self toggleVideo];
   self.playOnLoad = NO;
-  // `webView.title` lags behind the page.
-  [webView evaluateJavaScript:@"document.title"
-            completionHandler:^(id title, NSError *error) {
-    [self.sites send:@{
-      @"type" : @"loaded",
-      @"id" : self.siteId,
-      @"title" : [title isKindOfClass:NSString.class] ? title : @"",
-    }];
+  [webView evaluateJavaScript:@"document.title" completionHandler:^(id title, NSError *error) {
+    [self.sites send:@{@"type" : @"loaded", @"id" : self.siteId,
+                       @"title" : [title isKindOfClass:NSString.class] ? title : @""}];
   }];
 }
 
 - (void)failedWith:(NSError *)error {
-  // A click on another link cancels the load before it.
   if ([error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled) return;
   [self report:@"failed"];
 }
+- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)nav withError:(NSError *)error { [self failedWith:error]; }
+- (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)nav withError:(NSError *)error { [self failedWith:error]; }
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView { self.loaded = NO; [self report:@"failed"]; }
 
-- (void)webView:(WKWebView *)webView
-    didFailProvisionalNavigation:(WKNavigation *)navigation
-                       withError:(NSError *)error {
-  [self failedWith:error];
-}
-
-- (void)webView:(WKWebView *)webView
-    didFailNavigation:(WKNavigation *)navigation
-            withError:(NSError *)error {
-  [self failedWith:error];
-}
-
-- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
-  self.loaded = NO;
-  [self report:@"failed"];
-}
-
-/// New windows open in the browser.
 - (WKWebView *)webView:(WKWebView *)webView
-    createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
+    createWebViewWithConfiguration:(WKWebViewConfiguration *)config
                forNavigationAction:(WKNavigationAction *)action
                     windowFeatures:(WKWindowFeatures *)features {
   if (isWebURL(action.request.URL)) [NSWorkspace.sharedWorkspace openURL:action.request.URL];
@@ -264,19 +252,16 @@ bool glassrune_page_takes_images(id page) {
 @implementation GlassruneSites
 
 - (instancetype)initWithPage:(WKWebView *)page {
-  self = [super init];
-  if (!self) return nil;
+  if (!(self = [super init])) return nil;
   _page = page;
   _views = [NSMutableDictionary dictionary];
   _covered = @[];
-  [NSNotificationCenter.defaultCenter addObserver:self
-                                         selector:@selector(close)
-                                             name:NSWindowWillCloseNotification
-                                           object:page.window];
+  _lastOrder = @[];
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(close)
+                                             name:NSWindowWillCloseNotification object:page.window];
   return self;
 }
 
-/// An X post and its web view hold on to each other, so they have to be closed.
 - (void)close {
   [self activate:nil];
   for (GlassruneSite *site in self.views.allValues) [site close];
@@ -284,6 +269,9 @@ bool glassrune_page_takes_images(id page) {
   [self.host removeFromSuperview];
   self.host = nil;
   self.page = nil;
+  self.lastOrder = @[];
+  self.lastClip = NSZeroRect;
+  self.lastContentHeight = -1;
 }
 
 - (GlassruneSiteHost *)hostBelowPage {
@@ -295,6 +283,8 @@ bool glassrune_page_takes_images(id page) {
   self.host = [[GlassruneSiteHost alloc] initWithFrame:content.bounds];
   self.host.wantsLayer = YES;
   self.host.layer.masksToBounds = YES;
+  self.lastClip = NSZeroRect;
+  self.lastContentHeight = -1;
   [content addSubview:self.host positioned:NSWindowBelow relativeTo:top];
   return self.host;
 }
@@ -307,53 +297,72 @@ bool glassrune_page_takes_images(id page) {
               completionHandler:nil];
 }
 
-/// Sites show inside `clip` only, where the board is. Places stay in the page's
-/// own coordinates.
 - (void)clipTo:(NSRect)clip {
   NSView *content = self.host.superview;
   if (!content) return;
+  CGFloat contentHeight = NSHeight(content.bounds);
+  if (rectNear(clip, self.lastClip) && fabs(contentHeight - self.lastContentHeight) < 0.25) return;
+  self.lastClip = clip;
+  self.lastContentHeight = contentHeight;
   NSRect frame = clip;
-  if (!content.isFlipped) frame.origin.y = NSHeight(content.bounds) - NSMaxY(clip);
+  if (!content.isFlipped) frame.origin.y = contentHeight - NSMaxY(clip);
   self.host.frame = frame;
   self.host.bounds = clip;
 }
 
-/// `views` is the whole truth, bottom to top: what is missing from it closes.
 - (void)sync:(NSDictionary *)message {
   NSArray<NSDictionary *> *wanted = message[@"views"] ?: @[];
-  // One that got another address is opened anew.
-  NSDictionary *addresses = [NSDictionary dictionaryWithObjects:[wanted valueForKey:@"url"]
-                                                        forKeys:[wanted valueForKey:@"id"]];
-  for (NSString *siteId in self.views.allKeys) {
-    if ([addresses[siteId] isEqual:self.views[siteId].address]) continue;
-    if (self.active == self.views[siteId]) [self activate:nil];
-    [self.views[siteId] close];
-    [self.views removeObjectForKey:siteId];
+  // Fast path during pure pan: same IDs, URLs and z-order as previous frame.
+  BOOL sameSet = wanted.count == self.lastOrder.count && wanted.count == self.views.count;
+  for (NSUInteger i = 0; sameSet && i < wanted.count; i++) {
+    NSDictionary *item = wanted[i];
+    NSString *siteId = item[@"id"];
+    if (![siteId isEqualToString:self.lastOrder[i]] ||
+        ![item[@"url"] isEqual:self.views[siteId].address]) {
+      sameSet = NO;
+    }
+  }
+  if (!sameSet) {
+    NSDictionary *urls = [NSDictionary dictionaryWithObjects:[wanted valueForKey:@"url"]
+                                                     forKeys:[wanted valueForKey:@"id"]];
+    for (NSString *siteId in self.views.allKeys) {
+      if ([urls[siteId] isEqual:self.views[siteId].address]) continue;
+      if (self.active == self.views[siteId]) [self activate:nil];
+      [self.views[siteId] close];
+      [self.views removeObjectForKey:siteId];
+    }
   }
 
-  [CATransaction begin];
-  [CATransaction setDisableActions:YES];
-  if (wanted.count > 0 && [self hostBelowPage]) [self clipTo:rectFrom(message[@"clip"])];
-  GlassruneSite *below = nil;
-  for (NSDictionary *item in wanted) {
-    GlassruneSite *site = self.views[item[@"id"]] ?: [self open:item];
-    if (!site) continue;
-    NSRect frame = rectFrom(item);
-    [site placeAt:frame scale:[item[@"scale"] doubleValue] radius:[item[@"radius"] doubleValue]];
-    site.hidden = !NSIntersectsRect(frame, self.host.bounds);
-    NSUInteger index = [self.host.subviews indexOfObject:site];
-    NSUInteger last = below ? [self.host.subviews indexOfObject:below] : NSNotFound;
-    if (below && index < last) {
-      [self.host addSubview:site positioned:NSWindowAbove relativeTo:below];
+  if (wanted.count > 0) {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if ([self hostBelowPage]) [self clipTo:rectFrom(message[@"clip"])];
+    GlassruneSite *below = nil;
+    NSMutableArray<NSString *> *order = sameSet ? nil : [NSMutableArray arrayWithCapacity:wanted.count];
+    for (NSDictionary *item in wanted) {
+      GlassruneSite *site = self.views[item[@"id"]] ?: [self open:item];
+      if (!site) continue;
+      [order addObject:site.siteId];
+      NSRect frame = rectFrom(item);
+      [site placeAt:frame scale:[item[@"scale"] doubleValue]
+             radius:[item[@"radius"] doubleValue]
+             hidden:!NSIntersectsRect(frame, self.host.bounds)];
+      if (!sameSet && below) {
+        NSArray<NSView *> *subs = self.host.subviews;
+        if ([subs indexOfObjectIdenticalTo:site] < [subs indexOfObjectIdenticalTo:below])
+          [self.host addSubview:site positioned:NSWindowAbove relativeTo:below];
+      }
+      below = site;
     }
-    below = site;
+    if (!sameSet) self.lastOrder = order;
+    [CATransaction commit];
+  } else {
+    self.lastOrder = @[];
   }
-  [CATransaction commit];
 
   NSMutableArray *covered = [NSMutableArray array];
-  for (NSDictionary *rect in message[@"covered"]) {
+  for (NSDictionary *rect in message[@"covered"])
     [covered addObject:[NSValue valueWithRect:rectFrom(rect)]];
-  }
   self.covered = covered;
   id active = message[@"active"];
   [self activate:[active isKindOfClass:NSString.class] ? self.views[active] : nil];
@@ -365,13 +374,11 @@ bool glassrune_page_takes_images(id page) {
   if (!host || !isWebURL(url)) return nil;
   NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
   if (item[@"referrer"]) [request setValue:item[@"referrer"] forHTTPHeaderField:@"Referer"];
-  GlassruneSite *site = [[GlassruneSite alloc] initWithId:item[@"id"]
-                                                  request:request];
+  GlassruneSite *site = [[GlassruneSite alloc] initWithId:item[@"id"] request:request];
   site.sites = self;
   site.address = item[@"url"];
   [host addSubview:site];
-  self.views[item[@"id"]] = site;
-  return site;
+  return (self.views[item[@"id"]] = site);
 }
 
 - (void)activate:(GlassruneSite *)site {
@@ -383,37 +390,30 @@ bool glassrune_page_takes_images(id page) {
   if (site) {
     [site settle];
     [window makeFirstResponder:site.webView];
-    [self watchEvents];
+    if (!self.monitor) {
+      NSEventMask mask = NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp |
+                         NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDown |
+                         NSEventMaskRightMouseUp | NSEventMaskMouseMoved |
+                         NSEventMaskScrollWheel | NSEventMaskKeyDown;
+      __weak GlassruneSites *weakSelf = self;
+      self.monitor = [NSEvent addLocalMonitorForEventsMatchingMask:mask handler:^NSEvent *(NSEvent *event) {
+        GlassruneSites *sites = weakSelf;
+        return sites && [sites take:event] ? nil : event;
+      }];
+    }
     return;
   }
   if (self.monitor) [NSEvent removeMonitor:self.monitor];
   self.monitor = nil;
   NSResponder *focused = window.firstResponder;
-  if ([focused isKindOfClass:NSView.class] && [(NSView *)focused isDescendantOf:before]) {
+  if ([focused isKindOfClass:NSView.class] && [(NSView *)focused isDescendantOf:before])
     [window makeFirstResponder:self.page];
-  }
-}
-
-/// The page is on top, so AppKit would give it every click. While a site is in
-/// use, the events above it are handed to the site instead.
-- (void)watchEvents {
-  if (self.monitor) return;
-  NSEventMask mask = NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskLeftMouseDragged |
-                     NSEventMaskRightMouseDown | NSEventMaskRightMouseUp | NSEventMaskMouseMoved |
-                     NSEventMaskScrollWheel | NSEventMaskKeyDown;
-  __weak GlassruneSites *weakSelf = self;
-  self.monitor = [NSEvent addLocalMonitorForEventsMatchingMask:mask
-                                                       handler:^NSEvent *(NSEvent *event) {
-    GlassruneSites *sites = weakSelf;
-    return sites && [sites take:event] ? nil : event;
-  }];
 }
 
 - (BOOL)take:(NSEvent *)event {
   GlassruneSite *site = self.active;
   if (!site || event.window != self.page.window) return NO;
   WKWebView *webView = site.webView;
-
   if (event.type == NSEventTypeKeyDown) {
     NSResponder *focused = event.window.firstResponder;
     if (![focused isKindOfClass:NSView.class] || ![(NSView *)focused isDescendantOf:site]) return NO;
@@ -425,13 +425,9 @@ bool glassrune_page_takes_images(id page) {
     [site report:escape ? @"exit" : @"reload"];
     return YES;
   }
-
   NSPoint point = [self.host convertPoint:event.locationInWindow fromView:nil];
-  BOOL inside = NSPointInRect(point, site.frame);
-  for (NSValue *rect in self.covered) {
-    if (NSPointInRect(point, rect.rectValue)) inside = NO;
-  }
-
+  BOOL inside = NSPointInRect(point, NSIntersectionRect(site.frame, self.host.bounds));
+  for (NSValue *rect in self.covered) if (NSPointInRect(point, rect.rectValue)) inside = NO;
   switch (event.type) {
     case NSEventTypeLeftMouseDown:
       if (!inside) return NO;
@@ -439,26 +435,14 @@ bool glassrune_page_takes_images(id page) {
       [event.window makeFirstResponder:webView];
       [webView mouseDown:event];
       return YES;
-    case NSEventTypeLeftMouseDragged:
-      if (!self.pressed) return NO;
-      [webView mouseDragged:event];
-      return YES;
-    case NSEventTypeLeftMouseUp:
-      if (!self.pressed) return NO;
-      self.pressed = NO;
-      [webView mouseUp:event];
-      return YES;
-    default:
-      break;
-  }
-  if (!inside) return NO;
-  switch (event.type) {
-    case NSEventTypeRightMouseDown: [webView rightMouseDown:event]; return YES;
-    case NSEventTypeRightMouseUp: [webView rightMouseUp:event]; return YES;
-    case NSEventTypeMouseMoved: [webView mouseMoved:event]; return YES;
+    case NSEventTypeLeftMouseDragged: if (!self.pressed) return NO; [webView mouseDragged:event]; return YES;
+    case NSEventTypeLeftMouseUp: if (!self.pressed) return NO; self.pressed = NO; [webView mouseUp:event]; return YES;
+    case NSEventTypeRightMouseDown: if (!inside) return NO; [webView rightMouseDown:event]; return YES;
+    case NSEventTypeRightMouseUp: if (!inside) return NO; [webView rightMouseUp:event]; return YES;
+    case NSEventTypeMouseMoved: if (!inside) return NO; [webView mouseMoved:event]; return YES;
     case NSEventTypeScrollWheel:
       // Cmd or Ctrl with the wheel zooms the board.
-      if (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) return NO;
+      if (!inside || (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl))) return NO;
       [webView scrollWheel:event];
       return YES;
     default: return NO;
@@ -467,39 +451,33 @@ bool glassrune_page_takes_images(id page) {
 
 - (void)snapshot:(NSDictionary *)message reply:(void (^)(id, NSString *))reply {
   GlassruneSite *site = self.views[message[@"id"]];
-  if (!site.loaded) {
-    reply(NSNull.null, nil);
-    return;
-  }
-  WKSnapshotConfiguration *configuration = [WKSnapshotConfiguration new];
-  configuration.snapshotWidth = message[@"width"];
-  [site.webView takeSnapshotWithConfiguration:configuration
-                            completionHandler:^(NSImage *image, NSError *error) {
-    CGImageRef picture = [image CGImageForProposedRect:NULL context:nil hints:nil];
-    if (!picture) {
-      reply(NSNull.null, nil);
-      return;
-    }
-    NSData *jpeg = [[[NSBitmapImageRep alloc] initWithCGImage:picture]
-        representationUsingType:NSBitmapImageFileTypeJPEG
-                     properties:@{NSImageCompressionFactor : @0.8}];
-    reply([@"data:image/jpeg;base64,"
-              stringByAppendingString:[jpeg base64EncodedStringWithOptions:0]], nil);
+  if (!site.loaded) { reply(NSNull.null, nil); return; }
+  WKSnapshotConfiguration *config = [WKSnapshotConfiguration new];
+  config.snapshotWidth = message[@"width"];
+  [site.webView takeSnapshotWithConfiguration:config completionHandler:^(NSImage *image, NSError *error) {
+    CGImageRef cg = [image CGImageForProposedRect:NULL context:nil hints:nil];
+    if (!cg) { reply(NSNull.null, nil); return; }
+    CGImageRetain(cg);
+    // Stream CGImage -> JPEG directly via ImageIO on a utility queue (no NSBitmapImageRep copy).
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+      NSMutableData *jpeg = [NSMutableData data];
+      CGImageDestinationRef dst =
+          CGImageDestinationCreateWithData((__bridge CFMutableDataRef)jpeg,
+                                           (__bridge CFStringRef)UTTypeJPEG.identifier, 1, NULL);
+      if (dst) {
+        CGImageDestinationAddImage(dst, cg, (__bridge CFDictionaryRef)@{
+          (__bridge NSString *)kCGImageDestinationLossyCompressionQuality : @0.78
+        });
+        if (!CGImageDestinationFinalize(dst)) jpeg = nil;
+        CFRelease(dst);
+      } else jpeg = nil;
+      CGImageRelease(cg);
+      NSString *url = jpeg.length
+          ? [@"data:image/jpeg;base64," stringByAppendingString:[jpeg base64EncodedStringWithOptions:0]]
+          : nil;
+      dispatch_async(dispatch_get_main_queue(), ^{ reply(url ?: NSNull.null, nil); });
+    });
   }];
-}
-
-/// The ids of the sites that play sound or video now.
-- (void)playing:(void (^)(id, NSString *))reply {
-  NSMutableArray *playing = [NSMutableArray array];
-  dispatch_group_t group = dispatch_group_create();
-  for (GlassruneSite *site in self.views.allValues) {
-    dispatch_group_enter(group);
-    [site.webView requestMediaPlaybackStateWithCompletionHandler:^(WKMediaPlaybackState state) {
-      if (state == WKMediaPlaybackStatePlaying) [playing addObject:site.siteId];
-      dispatch_group_leave(group);
-    }];
-  }
-  dispatch_group_notify(group, dispatch_get_main_queue(), ^{ reply(playing, nil); });
 }
 
 - (void)userContentController:(WKUserContentController *)controller
@@ -511,20 +489,12 @@ bool glassrune_page_takes_images(id page) {
     return;
   }
   NSString *type = body[@"type"];
-  if ([type isEqualToString:@"snapshot"]) {
-    [self snapshot:body reply:reply];
-    return;
-  }
-  if ([type isEqualToString:@"playing"]) {
-    [self playing:reply];
-    return;
-  }
+  if ([type isEqualToString:@"snapshot"]) { [self snapshot:body reply:reply]; return; }
   if ([type isEqualToString:@"sync"]) [self sync:body];
-  if ([type isEqualToString:@"reload"]) [self.views[body[@"id"]] reload];
-  if ([type isEqualToString:@"toggle-video"]) [self.views[body[@"id"]] toggleVideo];
-  if ([type isEqualToString:@"take-images"]) {
+  else if ([type isEqualToString:@"reload"]) [self.views[body[@"id"]] reload];
+  else if ([type isEqualToString:@"toggle-video"]) [self.views[body[@"id"]] toggleVideo];
+  else if ([type isEqualToString:@"take-images"])
     objc_setAssociatedObject(self.page, &kTakesImages, body[@"on"], OBJC_ASSOCIATION_RETAIN);
-  }
   reply(NSNull.null, nil);
 }
 
@@ -532,25 +502,22 @@ bool glassrune_page_takes_images(id page) {
 
 static WKWebView *pageIn(NSView *view) {
   if ([view isKindOfClass:WKWebView.class]) return (WKWebView *)view;
-  for (NSView *subview in view.subviews) {
-    WKWebView *found = pageIn(subview);
+  for (NSView *sub in view.subviews) {
+    WKWebView *found = pageIn(sub);
     if (found) return found;
   }
   return nil;
 }
 
-/// Lets the page of `windowPtr` show live sites. The page's own content
-/// controller keeps the handler alive, so it goes away with the window.
 bool glassrune_install_site_views(void *windowPtr) {
   __block bool ok = false;
   dispatch_block_t install = ^{
     WKWebView *page = pageIn(((__bridge NSWindow *)windowPtr).contentView);
     if (!page) return;
-    WKUserContentController *controller = page.configuration.userContentController;
-    [controller removeScriptMessageHandlerForName:kHandlerName contentWorld:WKContentWorld.pageWorld];
-    [controller addScriptMessageHandlerWithReply:[[GlassruneSites alloc] initWithPage:page]
-                                    contentWorld:WKContentWorld.pageWorld
-                                            name:kHandlerName];
+    WKUserContentController *uc = page.configuration.userContentController;
+    [uc removeScriptMessageHandlerForName:kHandlerName contentWorld:WKContentWorld.pageWorld];
+    [uc addScriptMessageHandlerWithReply:[[GlassruneSites alloc] initWithPage:page]
+                            contentWorld:WKContentWorld.pageWorld name:kHandlerName];
     ok = true;
   };
   if (NSThread.isMainThread) install();

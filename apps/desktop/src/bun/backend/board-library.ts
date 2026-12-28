@@ -1,14 +1,13 @@
-// What a canvas board can hold from its workspace (the Add tray), and the
-// image files that go in and out of a board.
+// Workspace items for the canvas Add tray and image files going in/out of a board.
 
-import { closeSync, existsSync, openSync, readSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, readSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, join } from "node:path";
 import { parse } from "yaml";
 import type { BoardLibrary } from "../../shared/rpc";
 import { isBoardPath } from "../../shared/board-file";
 import { AppError } from "./errors";
-import { extractTitle } from "./fs-ops";
+import { extractTitleFromText } from "./fs-ops";
 import { walk } from "./indexer";
 import type { IndexedFile } from "./window-state";
 
@@ -17,6 +16,12 @@ const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 20_000;
 /** Frontmatter longer than this is cut off, and has no tags for us. */
 const HEAD_BYTES = 4096;
+const headBuf = Buffer.allocUnsafe(HEAD_BYTES);
+/** Cached per workspace root (up to 4) so open windows do not evict each other. */
+const noteCaches = new Map<
+	string,
+	Map<string, { mtime: number; title: string; tags: string[] }>
+>();
 
 /** The tags in a note's frontmatter: a list, or words with commas or spaces. */
 export function parseTags(head: string): string[] {
@@ -43,8 +48,7 @@ function readHead(path: string): string {
 	try {
 		const fd = openSync(path, "r");
 		try {
-			const buffer = Buffer.alloc(HEAD_BYTES);
-			return buffer.toString("utf8", 0, readSync(fd, buffer, 0, HEAD_BYTES, 0));
+			return headBuf.toString("utf8", 0, readSync(fd, headBuf, 0, HEAD_BYTES, 0));
 		} finally {
 			closeSync(fd);
 		}
@@ -53,30 +57,55 @@ function readHead(path: string): string {
 	}
 }
 
-/** `files` is the workspace's index, which holds its notes and boards. */
 export async function readBoardLibrary(
 	root: string,
 	files: readonly IndexedFile[],
+	includeImages = true,
 ): Promise<BoardLibrary> {
 	const images: BoardLibrary["images"] = [];
-	await walk(root, { cancelled: false }, (path, name) => {
-		if (IMAGE_FILE.test(name)) images.push({ path, name });
-	});
+	if (includeImages) {
+		await walk(root, { cancelled: false }, (path, name) => {
+			if (IMAGE_FILE.test(name)) images.push({ path, name });
+		});
+	}
+	let cache = noteCaches.get(root);
+	if (!cache) {
+		if (noteCaches.size >= 4) {
+			const oldest = noteCaches.keys().next().value;
+			if (oldest !== undefined) noteCaches.delete(oldest);
+		}
+		noteCaches.set(root, (cache = new Map()));
+	}
+	const boards: string[] = [];
+	const livePaths = new Set<string>();
+	const notes: (BoardLibrary["notes"][number] & { mtime: number })[] = [];
+	for (const { path, name, modifiedAt } of files) {
+		if (isBoardPath(path)) {
+			boards.push(path);
+			continue;
+		}
+		livePaths.add(path);
+		let meta = cache.get(path);
+		if (!meta || meta.mtime !== modifiedAt) {
+			const head = readHead(path);
+			meta = {
+				mtime: modifiedAt,
+				title: extractTitleFromText(head) ?? basename(name, extname(name)),
+				tags: parseTags(head),
+			};
+			cache.set(path, meta);
+		}
+		notes.push({ path, title: meta.title, tags: meta.tags, mtime: modifiedAt });
+	}
+	for (const path of cache.keys()) if (!livePaths.has(path)) cache.delete(path);
+	notes.sort((a, b) => b.mtime - a.mtime);
 	return {
-		boards: files.filter(({ path }) => isBoardPath(path)).map(({ path }) => path),
-		notes: files
-			.filter(({ path }) => !isBoardPath(path))
-			.toSorted((a, b) => b.modifiedAt - a.modifiedAt)
-			.map(({ path, name }) => ({
-				path,
-				title: extractTitle(path) ?? basename(name, extname(name)),
-				tags: parseTags(readHead(path)),
-			})),
+		boards,
+		notes: notes.map(({ path, title, tags }) => ({ path, title, tags })),
 		images,
 	};
 }
 
-/** An image from the web, which the page itself may not read. */
 export async function fetchImage(url: string) {
 	if (!/^https?:\/\//i.test(url)) throw AppError.invalidPath(url);
 	const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
@@ -106,8 +135,18 @@ export function saveToDownloads(
 	const stem = basename(name, extension).replace(/[\\/:*?"<>|]/g, "-") || "Canvas";
 	for (let n = 1; ; n++) {
 		const path = join(folder, `${n === 1 ? stem : `${stem} ${n}`}${extension}`);
-		if (existsSync(path)) continue;
-		writeFileSync(path, Buffer.from(base64, "base64"), { flag: "wx" });
-		return path;
+		try {
+			writeFileSync(path, Buffer.from(base64, "base64"), { flag: "wx" });
+			return path;
+		} catch (error) {
+			if (
+				typeof error === "object" &&
+				error !== null &&
+				"code" in error &&
+				error.code === "EEXIST"
+			)
+				continue;
+			throw error;
+		}
 	}
 }

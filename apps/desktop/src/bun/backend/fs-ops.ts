@@ -65,20 +65,21 @@ export function isDocumentName(name: string): boolean {
  *  from the first 4 KB. Boards go by their file name. */
 export function extractTitle(path: string): string | null {
 	if (isBoardPath(path)) return null;
-	let text: string;
 	try {
 		const fd = openSync(path, "r");
 		try {
 			const buf = Buffer.alloc(4096);
 			const n = readSync(fd, buf, 0, 4096, 0);
-			text = utf8.decode(buf.subarray(0, n));
+			return extractTitleFromText(utf8.decode(buf.subarray(0, n)));
 		} finally {
 			closeSync(fd);
 		}
 	} catch {
 		return null;
 	}
+}
 
+export function extractTitleFromText(text: string): string | null {
 	const rest = text.startsWith("---\n")
 		? text.slice(4)
 		: text.startsWith("---\r\n")

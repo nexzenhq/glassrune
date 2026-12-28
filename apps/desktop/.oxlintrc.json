@@ -3,6 +3,7 @@
 	"plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y"],
 	"rules": {
 		"typescript/no-explicit-any": "error",
+		"react/rules-of-hooks": "error",
 		// Ours take `autoFocus` as a plain prop; only real DOM autofocus is a problem.
 		"jsx-a11y/no-autofocus": ["error", { "ignoreNonDOM": true }],
 		// React Compiler readiness rules. We don't use the compiler, and the editor and

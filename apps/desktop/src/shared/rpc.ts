@@ -247,7 +247,7 @@ export type AppRPC = {
 			>;
 
 			// canvas boards
-			read_board_library: Req<NoParams, BoardLibrary>;
+			read_board_library: Req<{ includeImages?: boolean }, BoardLibrary>;
 			fetch_image: Req<{ url: string }, { type: string; base64: string }>;
 			/** Never overwrites. Returns the path of the new file. */
 			save_to_downloads: Req<{ name: string; base64: string }, string>;

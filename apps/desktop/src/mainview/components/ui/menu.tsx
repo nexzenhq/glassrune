@@ -1,110 +1,89 @@
 import type { ReactNode } from "react";
-import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import { Menu as M } from "@base-ui/react/menu";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 
-export const Menu = MenuPrimitive.Root;
-export const MenuTrigger = MenuPrimitive.Trigger;
-export const MenuSub = MenuPrimitive.SubmenuRoot;
-export const MenuRadioGroup = MenuPrimitive.RadioGroup;
+export const Menu = M.Root;
+export const MenuTrigger = M.Trigger;
+export const MenuSub = M.SubmenuRoot;
+export const MenuRadioGroup = M.RadioGroup;
 
-const itemClassName =
+const itemCls =
 	"flex h-8 items-center gap-2.5 rounded-lg px-2 text-[13px] text-[var(--text-secondary)] outline-none data-disabled:opacity-40 data-highlighted:bg-[var(--surface-subtle-strong)] data-highlighted:text-[var(--text-primary)]";
 
-type MenuContentProps = MenuPrimitive.Popup.Props &
-	Pick<MenuPrimitive.Positioner.Props, "side" | "align" | "sideOffset">;
-
-/** The popup. Scrolls when it runs out of room. */
-export function MenuContent({
+export const MenuContent = ({
 	className,
 	children,
 	side = "bottom",
 	align = "start",
 	sideOffset = 6,
 	...props
-}: MenuContentProps) {
-	return (
-		<MenuPrimitive.Portal>
-			<MenuPrimitive.Positioner
-				side={side}
-				align={align}
-				sideOffset={sideOffset}
-				collisionPadding={8}
-				className="z-[110] outline-none"
+}: M.Popup.Props & Pick<M.Positioner.Props, "side" | "align" | "sideOffset">) => (
+	<M.Portal>
+		<M.Positioner
+			side={side}
+			align={align}
+			sideOffset={sideOffset}
+			collisionPadding={8}
+			className="z-[110] outline-none"
+		>
+			<M.Popup
+				onKeyDown={(e) => {
+					if (e.metaKey || e.ctrlKey) e.stopPropagation();
+				}}
+				className={cn(
+					"surface-card relative max-h-[var(--available-height)] min-w-44 overflow-y-auto rounded-xl p-1 outline-none",
+					className,
+				)}
+				{...props}
 			>
-				<MenuPrimitive.Popup
-					// App shortcuts wait while the menu is open, as with a native one.
-					onKeyDown={(event) => {
-						if (event.metaKey || event.ctrlKey) event.stopPropagation();
-					}}
-					className={cn(
-						"surface-card relative max-h-[var(--available-height)] min-w-44 overflow-y-auto rounded-xl p-1 outline-none",
-						className,
-					)}
-					{...props}
-				>
-					{children}
-				</MenuPrimitive.Popup>
-			</MenuPrimitive.Positioner>
-		</MenuPrimitive.Portal>
-	);
-}
+				{children}
+			</M.Popup>
+		</M.Positioner>
+	</M.Portal>
+);
 
-export function MenuItem({ className, ...props }: MenuPrimitive.Item.Props) {
-	return <MenuPrimitive.Item className={cn(itemClassName, className)} {...props} />;
-}
+export const MenuItem = ({ className, ...props }: M.Item.Props) => (
+	<M.Item className={cn(itemCls, className)} {...props} />
+);
 
-export function MenuCheckboxItem({
+export const MenuCheckboxItem = ({
 	className,
 	children,
 	...props
-}: MenuPrimitive.CheckboxItem.Props) {
-	return (
-		<MenuPrimitive.CheckboxItem className={cn(itemClassName, className)} {...props}>
-			{children}
-			<MenuPrimitive.CheckboxItemIndicator className="ml-auto">
-				<HugeiconsIcon icon={Tick02Icon} size={14} strokeWidth={2} />
-			</MenuPrimitive.CheckboxItemIndicator>
-		</MenuPrimitive.CheckboxItem>
-	);
-}
+}: M.CheckboxItem.Props) => (
+	<M.CheckboxItem className={cn(itemCls, className)} {...props}>
+		{children}
+		<M.CheckboxItemIndicator className="ml-auto">
+			<HugeiconsIcon icon={Tick02Icon} size={14} strokeWidth={2} />
+		</M.CheckboxItemIndicator>
+	</M.CheckboxItem>
+);
 
-export function MenuRadioItem({
-	className,
-	children,
-	...props
-}: MenuPrimitive.RadioItem.Props) {
-	return (
-		<MenuPrimitive.RadioItem
-			closeOnClick
-			className={cn(itemClassName, className)}
-			{...props}
-		>
-			{children}
-			<MenuPrimitive.RadioItemIndicator className="ml-auto">
-				<HugeiconsIcon icon={Tick02Icon} size={14} strokeWidth={2} />
-			</MenuPrimitive.RadioItemIndicator>
-		</MenuPrimitive.RadioItem>
-	);
-}
+export const MenuRadioItem = ({ className, children, ...props }: M.RadioItem.Props) => (
+	<M.RadioItem closeOnClick className={cn(itemCls, className)} {...props}>
+		{children}
+		<M.RadioItemIndicator className="ml-auto">
+			<HugeiconsIcon icon={Tick02Icon} size={14} strokeWidth={2} />
+		</M.RadioItemIndicator>
+	</M.RadioItem>
+);
 
-export function MenuSubTrigger({ children }: { children: ReactNode }) {
-	return (
-		<MenuPrimitive.SubmenuTrigger
-			className={cn(itemClassName, "data-popup-open:bg-[var(--surface-subtle-strong)]")}
-		>
-			{children}
-			<HugeiconsIcon
-				icon={ArrowRight01Icon}
-				size={14}
-				strokeWidth={2}
-				className="ml-auto text-[var(--text-icon-muted)]"
-			/>
-		</MenuPrimitive.SubmenuTrigger>
-	);
-}
+export const MenuSubTrigger = ({ children }: { children: ReactNode }) => (
+	<M.SubmenuTrigger
+		className={cn(itemCls, "data-popup-open:bg-[var(--surface-subtle-strong)]")}
+	>
+		{children}
+		<HugeiconsIcon
+			icon={ArrowRight01Icon}
+			size={14}
+			strokeWidth={2}
+			className="ml-auto text-[var(--text-icon-muted)]"
+		/>
+	</M.SubmenuTrigger>
+);
 
-export function MenuSeparator() {
-	return <MenuPrimitive.Separator className="mx-2 my-1 h-px bg-[var(--line-subtler)]" />;
-}
+export const MenuSeparator = () => (
+	<M.Separator className="mx-2 my-1 h-px bg-[var(--line-subtler)]" />
+);

@@ -175,8 +175,12 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
 		save_clipboard_image: ({ markdownFilePath, imageData, format }) =>
 			saveClipboardImage(markdownFilePath, imageData, format),
 
-		read_board_library: () =>
-			readBoardLibrary(requireWorkspace(state).root, state.fileIndex),
+		read_board_library: ({ includeImages }) =>
+			readBoardLibrary(
+				requireWorkspace(state).root,
+				state.fileIndex,
+				includeImages ?? true,
+			),
 		fetch_image: ({ url }) => fetchImage(url),
 		save_to_downloads: ({ name, base64 }) => saveToDownloads(name, base64),
 		clipboard_write_image: ({ pngBase64 }) =>
