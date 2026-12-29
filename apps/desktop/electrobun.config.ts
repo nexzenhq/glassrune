@@ -62,7 +62,8 @@ export default {
 				: process.platform === "win32"
 					? {
 							// Native live site views (DirectComposition + WebView2), built by preBuild.
-							"native/out/glassrune.dll": "native/glassrune.dll",
+							// Copied as a directory so local builds without MSVC still succeed cleanly.
+							"native/out/win": "native",
 						}
 					: {}),
 		},

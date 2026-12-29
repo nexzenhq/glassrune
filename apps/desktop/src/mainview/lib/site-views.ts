@@ -1,46 +1,16 @@
 /** Bridge to native live sites behind the page (macOS WKWebView, Windows WebView2). */
 
+import type { SiteEvent, SiteSyncPayload, SiteView } from "../../shared/rpc";
 import { invoke, listen, sendMessage } from "./native";
 
-export interface SiteView {
-	id: string;
-	url: string;
-	referrer?: string;
-	x: number;
-	y: number;
-	width: number;
-	height: number;
-	/** The page is laid out `width / scale` wide. */
-	scale: number;
-	radius: number;
-}
-
-interface Rect {
-	x: number;
-	y: number;
-	width: number;
-	height: number;
-}
+export type { SiteEvent, SiteView };
 
 type SiteRequest =
-	| {
-			type: "sync";
-			views: SiteView[];
-			clip: Rect;
-			active: string | null;
-			/** Parts of the page over the active site that keep their own clicks. */
-			covered: Rect[];
-	  }
+	| ({ type: "sync" } & SiteSyncPayload)
 	| { type: "snapshot"; id: string; width: number }
 	| { type: "reload" | "toggle-video"; id: string }
 	/** Whether images dropped from Finder go to the page. */
 	| { type: "take-images"; on: boolean };
-
-export type SiteEvent =
-	| { type: "loaded"; id: string; title: string }
-	| { type: "failed" | "exit" | "reload"; id: string }
-	| { type: "height"; id: string; height: number }
-	| { type: "playing"; id: string; playing: boolean };
 
 declare global {
 	interface Window {
@@ -68,10 +38,9 @@ const fireMac = (request: SiteRequest) =>
 		?.postMessage(request)
 		.catch((cause) => console.error("A live site request failed.", cause));
 
-export const syncSites = (sync: Omit<Extract<SiteRequest, { type: "sync" }>, "type">) => {
+export const syncSites = (sync: SiteSyncPayload) => {
 	if (getMacHandler()) fireMac({ type: "sync", ...sync });
-	else if (hasWindowsBridge())
-		sendMessage("site_views_sync", { json: JSON.stringify(sync) });
+	else if (hasWindowsBridge()) sendMessage("site_views_sync", sync);
 };
 
 export const closeSites = () =>

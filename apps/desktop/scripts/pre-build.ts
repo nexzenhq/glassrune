@@ -49,7 +49,9 @@ if (process.platform === "darwin") {
 	}
 	console.log(`pre-build: ${out}`);
 } else if (process.platform === "win32") {
-	const out = resolve(outDir, "glassrune.dll");
+	const winOutDir = resolve(outDir, "win");
+	mkdirSync(winOutDir, { recursive: true });
+	const out = resolve(winOutDir, "glassrune.dll");
 	const src = resolve(root, "native/win/site_views.cpp");
 	const clArgs = [
 		"/nologo",
@@ -67,7 +69,8 @@ if (process.platform === "darwin") {
 		"ole32.lib",
 		"shell32.lib",
 		"dcomp.lib",
-		"dwmapi.lib",
+		"/link",
+		`/IMPLIB:"${resolve(outDir, "glassrune.lib")}"`,
 	].join(" ");
 
 	const vswhere = join(
@@ -95,27 +98,39 @@ if (process.platform === "darwin") {
 		if (candidate && existsSync(candidate)) vcvars = candidate;
 	}
 
-	const bat = join(outDir, "build-native.cmd");
-	const lines = [
-		"@echo off",
-		...(vcvars ? [`call "${vcvars}" >nul || exit /b 1`] : []),
-		`cl ${clArgs}`,
-	];
-	writeFileSync(bat, `${lines.join("\r\n")}\r\n`);
-	let proc;
-	try {
-		proc = Bun.spawnSync(["cmd.exe", "/d", "/c", bat], {
-			stdout: "inherit",
-			stderr: "inherit",
-		});
-	} finally {
-		rmSync(bat, { force: true });
+	const hasCl = vcvars !== null || Bun.which("cl") !== null;
+	if (!hasCl) {
+		rmSync(out, { force: true });
+		if (process.env.GLASSRUNE_RELEASE) {
+			console.error("pre-build: MSVC not found; required for Windows release builds");
+			process.exit(1);
+		}
+		console.warn(
+			"pre-build: MSVC not found; skipping glassrune.dll (Windows live sites disabled)",
+		);
+	} else {
+		const bat = join(outDir, "build-native.cmd");
+		const lines = [
+			"@echo off",
+			...(vcvars ? [`call "${vcvars}" >nul || exit /b 1`] : []),
+			`cl ${clArgs}`,
+		];
+		writeFileSync(bat, `${lines.join("\r\n")}\r\n`);
+		let proc;
+		try {
+			proc = Bun.spawnSync(["cmd.exe", "/d", "/c", bat], {
+				stdout: "inherit",
+				stderr: "inherit",
+			});
+		} finally {
+			rmSync(bat, { force: true });
+		}
+		if (proc.exitCode !== 0) {
+			console.error("pre-build: MSVC compilation of glassrune.dll failed");
+			process.exit(proc.exitCode ?? 1);
+		}
+		console.log(`pre-build: ${out}`);
 	}
-	if (proc.exitCode !== 0) {
-		console.error("pre-build: MSVC compilation of glassrune.dll failed");
-		process.exit(proc.exitCode ?? 1);
-	}
-	console.log(`pre-build: ${out}`);
 } else {
 	console.log("pre-build: no native library for this platform");
 }

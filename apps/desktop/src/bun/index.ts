@@ -20,6 +20,7 @@ import type {
 } from "../shared/rpc";
 import {
 	closeSiteViews,
+	hasActiveSiteView,
 	hasWindowsSiteViews,
 	installDockMenu,
 	installDropHandler,
@@ -487,8 +488,8 @@ function createAppWindow({
 					if (!isMac) toggleMaximizeWindow();
 					else if (win) titleBarDoubleClick(win);
 				},
-				site_views_sync: ({ json }) => {
-					if (win) syncSiteViews(win, json);
+				site_views_sync: (payload) => {
+					if (win) syncSiteViews(win, payload);
 				},
 				site_views_reload: ({ id }) => {
 					if (win) reloadSiteView(win, id);
@@ -575,8 +576,8 @@ function createAppWindow({
 		focusedId = id;
 		// Windows gives keyboard focus to the host window, not the webview in it,
 		// so keys typed after Alt+Tab or a taskbar click went nowhere. activate()
-		// hands focus to the webview.
-		if (isWindows) win?.activate();
+		// hands focus to the webview, unless an interactive live site owns focus.
+		if (isWindows && !(win && winSiteViews && hasActiveSiteView(win))) win?.activate();
 	});
 	win.on("blur", () => {
 		if (focusedId === id) focusedId = null;
