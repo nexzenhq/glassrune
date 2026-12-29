@@ -297,8 +297,9 @@ export function snapshotSiteView(
 	width: number,
 ): Promise<string | null> {
 	const native = loadWin();
-	if (!native || !win.ptr) return Promise.resolve(null);
-	const hwnd = Number(win.ptr);
+	const ptr = win.ptr;
+	if (!native || !ptr) return Promise.resolve(null);
+	const hwnd = Number(ptr);
 	const reqId = nextSnapshotSeq;
 	nextSnapshotSeq = nextSnapshotSeq >= 0xffff_ffff ? 1 : nextSnapshotSeq + 1;
 	return new Promise((resolve) => {
@@ -312,7 +313,7 @@ export function snapshotSiteView(
 				resolve(value);
 			},
 		});
-		native.glassrune_site_views_snapshot(win.ptr!, cstr(id), Math.round(width), reqId);
+		native.glassrune_site_views_snapshot(ptr, cstr(id), Math.round(width), reqId);
 	});
 }
 

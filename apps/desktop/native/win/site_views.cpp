@@ -41,6 +41,7 @@ constexpr double kMinScrollbarScale = 0.75;
 constexpr double kMinZoomFactor = 0.25;
 constexpr int kMaxJsonDepth = 32;
 constexpr size_t kMaxWebMessageBytes = 4096;
+constexpr size_t kMaxSnapshotBytes = 16 * 1024 * 1024;
 
 // Strings passed to callbacks are heap-allocated via _strdup and freed by Bun with glassrune_free.
 using EventCallback = void (*)(void *hwndPtr, char *json);
@@ -495,6 +496,7 @@ struct Site {
   bool hidden = true;
   bool loaded = false;
   bool ready = false;
+  bool creating = false;
   bool closed = false;
   bool playOnLoad = false;
   bool needsSettle = false;
@@ -534,8 +536,7 @@ struct WindowSites {
   RECT clipPhys{0, 0, 0, 0};
   bool hasClip = false;
   std::vector<RECT> coveredPhys;
-  JsonVal lastSync;
-  bool hasLastSync = false;
+  std::string lastSyncJson;
   bool pressed = false;
   bool trackingMouse = false;
   HWND inputHwnd = nullptr;
@@ -672,9 +673,12 @@ void Site::placeAt(RECT frame, double nextScale, double nextRadius, bool nextHid
 
   if (frame.left != physFrame.left || frame.top != physFrame.top ||
       frame.right != physFrame.right || frame.bottom != physFrame.bottom) {
+    bool sizeChanged = (frame.right - frame.left) != (physFrame.right - physFrame.left) ||
+                       (frame.bottom - frame.top) != (physFrame.bottom - physFrame.top);
     physFrame = frame;
     visual->SetOffsetX(static_cast<float>(frame.left));
     visual->SetOffsetY(static_cast<float>(frame.top));
+    if (sizeChanged) radius = -1.0;
   }
 
   bool clipChanged = std::abs(nextRadius - radius) >= 0.25 || resized || first;
@@ -758,7 +762,14 @@ void Site::settle() {
 }
 
 void Site::reload() {
-  if (closed || !webview) return;
+  if (closed) return;
+  if (!webview) {
+    if (!creating && owner) {
+      auto it = owner->views.find(id);
+      if (it != owner->views.end()) owner->createSiteController(it->second);
+    }
+    return;
+  }
   if (loaded) {
     webview->Reload();
     return;
@@ -811,7 +822,7 @@ void Site::capturePreviewFallback(uint32_t requestId, SnapshotCallback cb) {
         }
         STATSTG stat{};
         if (FAILED(stream->Stat(&stat, STATFLAG_NONAME)) || stat.cbSize.QuadPart == 0 ||
-            stat.cbSize.QuadPart > 16 * 1024 * 1024) {
+            stat.cbSize.QuadPart > kMaxSnapshotBytes) {
           cb(requestId, nullptr);
           return S_OK;
         }
@@ -849,37 +860,76 @@ void Site::snapshot(int width, uint32_t requestId, SnapshotCallback cb) {
     return;
   }
   double capScale = width > 0 ? std::clamp(static_cast<double>(width) / cssW, 0.25, 4.0) : 1.0;
-  wchar_t params[256];
-  swprintf_s(params,
-             L"{\"format\":\"jpeg\",\"quality\":78,\"clip\":{\"x\":0,\"y\":0,"
-             L"\"width\":%.2f,\"height\":%.2f,\"scale\":%.4f}}",
-             cssW, cssH, capScale);
   std::weak_ptr<Site> weakSite;
   auto it = owner->views.find(id);
   if (it != owner->views.end()) weakSite = it->second;
-  auto done = makeHandler2<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler, HRESULT,
-                           LPCWSTR>(
-      [weakSite, requestId, cb](HRESULT hr, LPCWSTR jsonW) -> HRESULT {
+
+  auto runCapture = [weakSite, cssW, cssH, capScale, requestId, cb](double scrollX,
+                                                                    double scrollY) {
+    auto s = weakSite.lock();
+    if (!s || s->closed || !s->webview) {
+      cb(requestId, nullptr);
+      return;
+    }
+    wchar_t params[320];
+    swprintf_s(params,
+               L"{\"format\":\"jpeg\",\"quality\":78,\"clip\":{\"x\":%.2f,\"y\":%.2f,"
+               L"\"width\":%.2f,\"height\":%.2f,\"scale\":%.4f}}",
+               scrollX, scrollY, cssW, cssH, capScale);
+    auto done = makeHandler2<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler, HRESULT,
+                             LPCWSTR>(
+        [weakSite, requestId, cb](HRESULT hr, LPCWSTR jsonW) -> HRESULT {
+          if (SUCCEEDED(hr) && jsonW && *jsonW) {
+            std::string json = toUtf8(jsonW);
+            JsonVal parsed;
+            if (JsonParser(json.c_str()).parse(parsed) && parsed.type == JsonVal::Obj) {
+              if (auto *d = parsed.get("data"); d && d->type == JsonVal::Str && !d->str.empty() &&
+                  d->str.size() <= kMaxSnapshotBytes) {
+                std::string url = "data:image/jpeg;base64," + d->str;
+                cb(requestId, _strdup(url.c_str()));
+                return S_OK;
+              }
+            }
+          }
+          if (auto st = weakSite.lock(); st && !st->closed) {
+            st->capturePreviewFallback(requestId, cb);
+          } else {
+            cb(requestId, nullptr);
+          }
+          return S_OK;
+        });
+    if (FAILED(s->webview->CallDevToolsProtocolMethod(L"Page.captureScreenshot", params,
+                                                      done.get()))) {
+      s->capturePreviewFallback(requestId, cb);
+    }
+  };
+
+  // Query visual viewport scroll offset so scrolled pages capture what the user sees.
+  auto metricsDone = makeHandler2<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,
+                                  HRESULT, LPCWSTR>(
+      [runCapture](HRESULT hr, LPCWSTR jsonW) -> HRESULT {
+        double sx = 0.0, sy = 0.0;
         if (SUCCEEDED(hr) && jsonW && *jsonW) {
           std::string json = toUtf8(jsonW);
           JsonVal parsed;
           if (JsonParser(json.c_str()).parse(parsed) && parsed.type == JsonVal::Obj) {
-            if (auto *d = parsed.get("data"); d && d->type == JsonVal::Str && !d->str.empty() &&
-                d->str.size() <= 16 * 1024 * 1024) {
-              std::string url = "data:image/jpeg;base64," + d->str;
-              cb(requestId, _strdup(url.c_str()));
-              return S_OK;
+            if (auto *vp = parsed.get("cssVisualViewport"); vp && vp->type == JsonVal::Obj) {
+              if (auto *px = vp->get("pageX"); px && px->type == JsonVal::Num &&
+                  std::isfinite(px->num) && px->num >= 0.0) {
+                sx = px->num;
+              }
+              if (auto *py = vp->get("pageY"); py && py->type == JsonVal::Num &&
+                  std::isfinite(py->num) && py->num >= 0.0) {
+                sy = py->num;
+              }
             }
           }
         }
-        if (auto s = weakSite.lock(); s && !s->closed) {
-          s->capturePreviewFallback(requestId, cb);
-        } else {
-          cb(requestId, nullptr);
-        }
+        runCapture(sx, sy);
         return S_OK;
       });
-  if (FAILED(webview->CallDevToolsProtocolMethod(L"Page.captureScreenshot", params, done.get()))) {
+  if (FAILED(webview->CallDevToolsProtocolMethod(L"Page.getLayoutMetrics", L"{}",
+                                                 metricsDone.get()))) {
     capturePreviewFallback(requestId, cb);
   }
 }
@@ -945,15 +995,18 @@ void WindowSites::ensureEnv() {
         if (FAILED(hr) || !env ||
             FAILED(env->QueryInterface(__uuidof(ICoreWebView2Environment3), ws->env3.put_void()))) {
           ws->envRequested = false;
-          for (auto &site : ws->pendingCreate) {
+          auto failed = std::move(ws->pendingCreate);
+          ws->pendingCreate.clear();
+          for (auto &site : failed) {
+            site->creating = false;
             if (!site->closed) ws->emitSimple("failed", site->id);
           }
-          ws->pendingCreate.clear();
           return S_OK;
         }
         auto queued = std::move(ws->pendingCreate);
         ws->pendingCreate.clear();
         for (auto &site : queued) {
+          site->creating = false;
           if (!site->closed) ws->createSiteController(site);
         }
         return S_OK;
@@ -963,13 +1016,15 @@ void WindowSites::ensureEnv() {
     auto failed = std::move(pendingCreate);
     pendingCreate.clear();
     for (auto &site : failed) {
+      site->creating = false;
       if (!site->closed) emitSimple("failed", site->id);
     }
   }
 }
 
 void WindowSites::createSiteController(const std::shared_ptr<Site> &site) {
-  if (site->closed) return;
+  if (site->closed || site->creating || site->webview) return;
+  site->creating = true;
   if (!env3) {
     pendingCreate.push_back(site);
     ensureEnv();
@@ -988,6 +1043,7 @@ void WindowSites::createSiteController(const std::shared_ptr<Site> &site) {
           }
           return S_OK;
         }
+        s->creating = false;
         if (FAILED(hr) || !comp) {
           s->owner->emitSimple("failed", s->id);
           return S_OK;
@@ -1219,15 +1275,12 @@ void WindowSites::createSiteController(const std::shared_ptr<Site> &site) {
       });
 
   if (FAILED(env3->CreateCoreWebView2CompositionController(hwnd, handler.get()))) {
+    site->creating = false;
     emitSimple("failed", site->id);
   }
 }
 
 void WindowSites::sync(const JsonVal &msg) {
-  if (&msg != &lastSync) {
-    lastSync = msg;
-    hasLastSync = true;
-  }
   std::vector<SiteSpec> wanted;
   if (auto *v = msg.get("views"); v && v->type == JsonVal::Arr) {
     wanted.reserve(v->arr.size());
@@ -1505,11 +1558,13 @@ COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS toVirtualKeys(WPARAM wParam) {
 POINT toSiteLocal(const Site &site, POINT clientPt) {
   LONG x = clientPt.x - site.physFrame.left;
   LONG y = clientPt.y - site.physFrame.top;
-  if (site.settledW > 0 && site.settledRenderW > 0 && site.settledRenderW != site.settledW) {
-    x = static_cast<LONG>(std::lround(x * static_cast<double>(site.settledRenderW) / site.settledW));
+  LONG curW = site.physFrame.right - site.physFrame.left;
+  LONG curH = site.physFrame.bottom - site.physFrame.top;
+  if (curW > 0 && site.settledRenderW > 0 && site.settledRenderW != curW) {
+    x = static_cast<LONG>(std::lround(x * static_cast<double>(site.settledRenderW) / curW));
   }
-  if (site.settledH > 0 && site.settledRenderH > 0 && site.settledRenderH != site.settledH) {
-    y = static_cast<LONG>(std::lround(y * static_cast<double>(site.settledRenderH) / site.settledH));
+  if (curH > 0 && site.settledRenderH > 0 && site.settledRenderH != curH) {
+    y = static_cast<LONG>(std::lround(y * static_cast<double>(site.settledRenderH) / curH));
   }
   return POINT{x, y};
 }
@@ -1686,7 +1741,7 @@ void WindowSites::destroy() {
     pendingTasks.clear();
   }
   activate(nullptr);
-  hasLastSync = false;
+  lastSyncJson.clear();
   if (inputHwnd) {
     if (IsWindow(inputHwnd)) DestroyWindow(inputHwnd);
     inputHwnd = nullptr;
@@ -1742,7 +1797,12 @@ LRESULT CALLBACK windowSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
   }
   if (msg == WM_DPICHANGED) {
     LRESULT res = CallWindowProcW(orig, hwnd, msg, wParam, lParam);
-    if (ws->hasLastSync) ws->sync(ws->lastSync);
+    if (!ws->lastSyncJson.empty()) {
+      JsonVal replay;
+      if (JsonParser(ws->lastSyncJson.c_str()).parse(replay) && replay.type == JsonVal::Obj) {
+        ws->sync(replay);
+      }
+    }
     ws->notifyPositionChanged();
     return res;
   }
@@ -1872,6 +1932,7 @@ __declspec(dllexport) void glassrune_site_views_sync(void *hwndPtr, const char *
     if (!ws) return;
     JsonVal msg;
     if (JsonParser(payload.c_str()).parse(msg) && msg.type == JsonVal::Obj) {
+      ws->lastSyncJson = std::move(payload);
       ws->sync(msg);
     }
   });
