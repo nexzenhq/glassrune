@@ -23,12 +23,37 @@ static NSString *const kVideoScript =
 static NSString *const kToggleVideo =
     @"(()=>{const p=document.getElementById('movie_player');if(!p?.playVideo)return;"
      "[1,3].includes(p.getPlayerState())?p.pauseVideo():p.playVideo()})()";
+static NSString *const kHideScrollbarsCSS =
+    @"*{scrollbar-width:none!important}*::-webkit-scrollbar{display:none!important}";
+static const CGFloat kMinScrollbarScale = 0.75;
 
 // Lays the page out at (view size / scale) and draws it at `scale` without relayout.
 @interface WKWebView (GlassrunePrivate)
 - (void)_setLayoutMode:(NSUInteger)mode;
 - (void)_setViewScale:(CGFloat)scale;
 @end
+
+@interface WKUserContentController (GlassrunePrivate)
+- (void)_addUserStyleSheet:(id)styleSheet;
+- (void)_removeUserStyleSheet:(id)styleSheet;
+- (void)_removeAllUserStyleSheets;
+@end
+
+@interface NSObject (GlassruneUserStyleSheet)
+- (instancetype)initWithSource:(NSString *)source forMainFrameOnly:(BOOL)forMainFrameOnly;
+@end
+
+static id hideScrollbarsSheet(void) {
+  static id sheet;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    Class cls = NSClassFromString(@"_WKUserStyleSheet");
+    if (cls && [cls instancesRespondToSelector:@selector(initWithSource:forMainFrameOnly:)]) {
+      sheet = [[cls alloc] initWithSource:kHideScrollbarsCSS forMainFrameOnly:NO];
+    }
+  });
+  return sheet;
+}
 
 static WKWebsiteDataStore *sharedDataStore(void) {
   static WKWebsiteDataStore *store;
@@ -82,7 +107,7 @@ bool glassrune_page_takes_images(id page) {
 @property(nonatomic, strong) WKWebView *webView;
 @property(nonatomic, weak) GlassruneSites *sites;
 @property(nonatomic) CGFloat scale, settledScale, radius;
-@property(nonatomic) BOOL playOnLoad, loaded, needsSettle;
+@property(nonatomic) BOOL playOnLoad, loaded, needsSettle, scrollbarsHidden;
 @end
 
 @interface GlassruneSites : NSObject <WKScriptMessageHandlerWithReply>
@@ -172,6 +197,23 @@ bool glassrune_page_takes_images(id page) {
                 inModes:@[ NSRunLoopCommonModes ]];
 }
 
+- (void)updateScrollbars {
+  // _setViewScale: shrinks page content while macOS scrollbars stay at full view points,
+  // so hide scrollbars when zoomed out to prevent an oversized track from covering the page.
+  BOOL hide = self.scale < kMinScrollbarScale;
+  if (hide == self.scrollbarsHidden) return;
+  id sheet = hideScrollbarsSheet();
+  WKUserContentController *controller = self.webView.configuration.userContentController;
+  if (!sheet || !controller) return;
+  if (hide && [controller respondsToSelector:@selector(_addUserStyleSheet:)]) {
+    [controller _addUserStyleSheet:sheet];
+    self.scrollbarsHidden = YES;
+  } else if (!hide && [controller respondsToSelector:@selector(_removeUserStyleSheet:)]) {
+    [controller _removeUserStyleSheet:sheet];
+    self.scrollbarsHidden = NO;
+  }
+}
+
 - (void)settle {
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(settle) object:nil];
   if (NSIsEmptyRect(self.bounds)) return;
@@ -181,6 +223,7 @@ bool glassrune_page_takes_images(id page) {
   if (!rectNear(self.webView.frame, self.bounds)) self.webView.frame = self.bounds;
   if ([self.webView respondsToSelector:@selector(_setViewScale:)]) [self.webView _setViewScale:self.scale];
   else self.webView.pageZoom = self.scale;
+  [self updateScrollbars];
 }
 
 - (void)close {
@@ -188,6 +231,8 @@ bool glassrune_page_takes_images(id page) {
   WKUserContentController *controller = self.webView.configuration.userContentController;
   [controller removeAllScriptMessageHandlers];
   [controller removeAllUserScripts];
+  if ([controller respondsToSelector:@selector(_removeAllUserStyleSheets)])
+    [controller _removeAllUserStyleSheets];
   self.webView.navigationDelegate = nil;
   self.webView.UIDelegate = nil;
   [self.webView stopLoading];

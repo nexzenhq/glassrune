@@ -53,6 +53,7 @@ export interface NativeBridge {
 	closeWindow(): void;
 	minimizeWindow(): void;
 	toggleMaximizeWindow(): void;
+	snapshotSiteView?(id: string, width: number): Promise<string | null>;
 }
 
 /** App-level operations that reach across windows (src/bun/index.ts). */
@@ -319,6 +320,8 @@ export function createHandlers(state: WindowState, ctx: HandlerContext): Handler
 		window_toggle_maximize: () => native.toggleMaximizeWindow(),
 		app_quit: () => app.quit(),
 		show_context_menu: ({ items }) => native.showContextMenu(toElectrobunMenu(items)),
+		site_views_snapshot: ({ id, width }) =>
+			native.snapshotSiteView ? native.snapshotSiteView(id, width) : null,
 	};
 
 	// Every rejection reaches the webview as Writer's AppError text.

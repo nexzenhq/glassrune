@@ -198,6 +198,40 @@ export type NativeMenuItem =
 			submenu?: NativeMenuItem[];
 	  };
 
+export interface SiteRect {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
+export interface SiteView {
+	id: string;
+	url: string;
+	referrer?: string;
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	/** The page is laid out `width / scale` wide. */
+	scale: number;
+	radius: number;
+}
+
+export interface SiteSyncPayload {
+	views: SiteView[];
+	clip: SiteRect;
+	active: string | null;
+	/** Parts of the page over the active site that keep their own clicks. */
+	covered: SiteRect[];
+}
+
+export type SiteEvent =
+	| { type: "loaded"; id: string; title: string }
+	| { type: "failed" | "exit" | "reload"; id: string }
+	| { type: "height"; id: string; height: number }
+	| { type: "playing"; id: string; playing: boolean };
+
 type Req<P, R> = { params: P; response: R };
 type NoParams = Record<string, never> | undefined;
 
@@ -312,12 +346,18 @@ export type AppRPC = {
 			window_toggle_maximize: Req<NoParams, void>;
 			app_quit: Req<NoParams, void>;
 			show_context_menu: Req<{ items: NativeMenuItem[] }, void>;
+			/** Windows native live-site snapshot (macOS uses WKScriptMessageHandler directly). */
+			site_views_snapshot: Req<{ id: string; width: number }, string | null>;
 		};
 		messages: {
 			/** The webview finished its first render; show the (hidden) window. */
 			ready: undefined;
 			/** Double-click on a drag region (zoom / minimize per macOS setting). */
 			title_bar_double_click: undefined;
+			/** Windows native live-site sync/control messages. */
+			site_views_sync: SiteSyncPayload;
+			site_views_reload: { id: string };
+			site_views_toggle_video: { id: string };
 		};
 	}>;
 	webview: RPCSchema<{
@@ -345,6 +385,7 @@ export type AppRPC = {
 			"update:state": UpdateState;
 			"drive:state": DriveState;
 			context_menu_clicked: { action: string };
+			"site_views:event": SiteEvent;
 		};
 	}>;
 };
@@ -353,6 +394,8 @@ export type BunRequests = AppRPC["bun"]["requests"];
 export type BunRequestName = keyof BunRequests;
 export type BunRequestParams<K extends BunRequestName> = BunRequests[K]["params"];
 export type BunRequestResponse<K extends BunRequestName> = BunRequests[K]["response"];
+export type BunMessages = AppRPC["bun"]["messages"];
+export type BunMessageName = keyof BunMessages;
 export type WebviewRequests = AppRPC["webview"]["requests"];
 export type WebviewMessages = AppRPC["webview"]["messages"];
 export type WebviewMessageName = keyof WebviewMessages;

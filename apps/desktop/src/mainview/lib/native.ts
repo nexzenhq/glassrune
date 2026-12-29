@@ -17,6 +17,8 @@
 import type { Electroview as ElectroviewClass } from "electrobun/view";
 import type {
 	AppRPC,
+	BunMessageName,
+	BunMessages,
 	BunRequestName,
 	BunRequestParams,
 	BunRequestResponse,
@@ -99,6 +101,20 @@ function getRpc(): Promise<Rpc> {
 		return rpc;
 	});
 	return rpcPromise;
+}
+
+export function sendMessage<K extends BunMessageName>(
+	name: K,
+	...args: undefined extends BunMessages[K]
+		? [payload?: BunMessages[K]]
+		: [payload: BunMessages[K]]
+): void {
+	void getRpc()
+		.then((rpc) => {
+			const send = rpc.send as unknown as Record<string, (p?: unknown) => void>;
+			send[name]?.(args[0]);
+		})
+		.catch(() => {});
 }
 
 // -- @tauri-apps/api/core --
