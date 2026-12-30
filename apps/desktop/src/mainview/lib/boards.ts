@@ -4,6 +4,14 @@ import { BOARD_EXTENSION } from "../../shared/board-file";
 
 type LibraryNote = BoardLibrary["notes"][number];
 const pendingNotes = new Map<string, readonly LibraryNote[]>();
+/** Share links that new boards join once they open. */
+const pendingJoins = new Map<string, string>();
+
+export function takePendingJoin(path: string) {
+	const link = pendingJoins.get(path);
+	pendingJoins.delete(path);
+	return link;
+}
 
 export function takePendingNotes(path: string) {
 	const notes = pendingNotes.get(path);
@@ -13,7 +21,11 @@ export function takePendingNotes(path: string) {
 
 export async function createBoard(
 	dir: string,
-	{ name = "Canvas", notes }: { name?: string; notes?: readonly LibraryNote[] } = {},
+	{
+		name = "Canvas",
+		notes,
+		join,
+	}: { name?: string; notes?: readonly LibraryNote[]; join?: string } = {},
 ) {
 	const base = dir.replace(/\/$/, "");
 	for (let n = 1; ; n++) {
@@ -21,6 +33,7 @@ export async function createBoard(
 		if (await fileExists(path)) continue;
 		await createFile(path);
 		if (notes) pendingNotes.set(path, notes);
+		if (join) pendingJoins.set(path, join);
 		return path;
 	}
 }

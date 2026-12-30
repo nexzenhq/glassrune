@@ -2,6 +2,7 @@ import { AppLayout } from "./components/app-layout";
 import { CommandPalette } from "./components/command-palette";
 import { QuitHoldOverlay } from "./components/quit-hold-overlay";
 import { UpdateOverlay } from "./components/update-overlay";
+import { JoinCanvasDialog } from "./components/join-canvas-dialog";
 import { WindowControls } from "./components/window-controls";
 import { WindowTitle } from "./components/window-title";
 import { useIsStartupResolved } from "./hooks/use-workspace";
@@ -37,6 +38,7 @@ function App() {
 			<WindowTitle />
 			<AppLayout />
 			<CommandPalette />
+			<JoinCanvasDialog />
 			<WindowControls />
 			<QuitHoldOverlay />
 			<UpdateOverlay />

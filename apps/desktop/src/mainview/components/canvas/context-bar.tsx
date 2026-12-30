@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, useEffect, useReducer, useState, type ReactNode } from "react";
 import type { IconSvgElement } from "@hugeicons/react";
 import {
 	AlignBottomIcon,
@@ -11,114 +11,34 @@ import {
 	AlignVerticalSpaceAroundIcon,
 	Camera01Icon,
 	ComputerIcon,
+	CropIcon,
 	CurvyRightDirectionIcon,
 	DashboardSquare01Icon,
 	FlashIcon,
 	GroupIcon,
 	ImageDownloadIcon,
+	LayerBringForwardIcon,
+	LayerBringToFrontIcon,
+	LayerSendBackwardIcon,
+	LayerSendToBackIcon,
+	LayersIcon,
 	LinkSquare02Icon,
 	PlayCircleIcon,
 	SlidersHorizontalIcon,
 	SmartPhone01Icon,
 	Tablet01Icon,
-	TextAlignCenterIcon,
-	TextAlignLeftIcon,
-	TextAlignRightIcon,
 	TextFontIcon,
-	TextIcon,
 	UngroupIcon,
 } from "@hugeicons/core-free-icons";
-import { Slider } from "@/components/ui/slider";
+import { useIsDark } from "@/hooks/use-theme";
 import { useBoard } from "@/lib/canvas/board-store";
 import type { CanvasActionName } from "@/lib/canvas/bridge";
 import { DEFAULT_SITE_WIDTH, getPlayer, type SiteMode } from "@/lib/canvas/site-data";
 import { openUrl } from "@/lib/native";
 import { hasSiteViews } from "@/lib/site-views";
-import {
-	Bar,
-	BarButton,
-	BarDivider,
-	BarIcon,
-	BarPopover,
-	CustomColor,
-	Swatch,
-} from "./bar-ui";
+import { cn } from "@/lib/utils";
+import { Bar, BarButton, BarDivider, BarIcon, BarPopover, Swatch } from "./bar-ui";
 
-const STROKE_COLORS: Record<string, string> = {
-	"#1e1e1e": "Black",
-	"#e03131": "Red",
-	"#2f9e44": "Green",
-	"#1971c2": "Blue",
-	"#f08c00": "Orange",
-	"#9c36b5": "Purple",
-	"#e8590c": "Rust",
-	"#868e96": "Gray",
-};
-const FILL_COLORS: Record<string, string> = {
-	transparent: "None",
-	"#ffc9c9": "Red",
-	"#b2f2bb": "Green",
-	"#a5d8ff": "Blue",
-	"#ffec99": "Yellow",
-	"#eebefa": "Purple",
-	"#ffd8a8": "Orange",
-	"#e9ecef": "Gray",
-};
-const OPTS = {
-	fonts: [
-		[5, "Hand-drawn"],
-		[6, "Normal"],
-		[8, "Code"],
-		[7, "Display"],
-	] as const,
-	sizes: [
-		[16, "S"],
-		[20, "M"],
-		[28, "L"],
-		[36, "XL"],
-	] as const,
-	widths: [
-		[1, "Thin"],
-		[2, "Bold"],
-		[4, "Extra bold"],
-	] as const,
-	strokes: [
-		["solid", "Solid"],
-		["dashed", "Dashed"],
-		["dotted", "Dotted"],
-	] as const,
-	roughness: [
-		[0, "Clean"],
-		[1, "Sketchy"],
-		[2, "Very sketchy"],
-	] as const,
-	fills: [
-		["solid", "Solid"],
-		["hachure", "Hachure"],
-		["cross-hatch", "Cross"],
-	] as const,
-	edges: [
-		["sharp", "Sharp"],
-		["round", "Round"],
-	] as const,
-	arrows: [
-		["sharp", "Straight"],
-		["round", "Curved"],
-		["elbow", "Elbow"],
-	] as const,
-	heads: [
-		[null, "None"],
-		["arrow", "Arrow"],
-		["triangle", "Triangle"],
-		["dot", "Dot"],
-		["bar", "Bar"],
-	] as const,
-};
-const TEXT_ALIGNS: readonly [string, string, IconSvgElement][] = [
-	["left", "Align text left", TextAlignLeftIcon],
-	["center", "Center text", TextAlignCenterIcon],
-	["right", "Align text right", TextAlignRightIcon],
-];
 const SITE_MODES: readonly [SiteMode, string, IconSvgElement][] = [
 	["auto", "Follow the Live switch", FlashIcon],
 	["live", "Keep live", PlayCircleIcon],
@@ -142,56 +62,48 @@ const DISTRIBUTIONS: readonly [CanvasActionName, string, IconSvgElement][] = [
 	["distributeVertically", "Space evenly down", AlignVerticalSpaceAroundIcon],
 ];
 
-const STROKED = ["rectangle", "diamond", "ellipse", "arrow", "line", "freedraw", "text"];
-const FILLED = ["rectangle", "diamond", "ellipse", "line", "freedraw"];
-const OUTLINED = ["rectangle", "diamond", "ellipse", "arrow", "line"];
-const ROUNDABLE = ["rectangle", "diamond", "line", "image"];
+const ORDERS: readonly [CanvasActionName, string, IconSvgElement][] = [
+	["sendToBack", "Send to back", LayerSendToBackIcon],
+	["sendBackward", "Send backward", LayerSendBackwardIcon],
+	["bringForward", "Bring forward", LayerBringForwardIcon],
+	["bringToFront", "Bring to front", LayerBringToFrontIcon],
+];
+
+const CLOSED = ["rectangle", "diamond", "ellipse", "autoshape"];
+const OUTLINED = [...CLOSED, "arrow", "line"];
+const STROKED = [...OUTLINED, "freedraw", "text", "stickynote"];
+const FILLED = [...CLOSED, "line", "freedraw", "bucketfill"];
+const ROUNDABLE = ["rectangle", "diamond", "line", "image", "stickynote"];
 
 /** Options for the current selection or active drawing tool. */
 export function ContextBar() {
 	const c = useBoard((b) => b.controller);
 	const { site, ids, grouped, imageFileId } = useBoard((b) => b.selection);
 	const style = useBoard((b) => b.style);
-	const interactive = useBoard((b) => b.interactiveId !== "");
+	const tool = useBoard((b) => b.tool);
+	const isHidden = useBoard(
+		({ interactiveId, nativeUi, toggles }) =>
+			interactiveId !== "" ||
+			nativeUi ||
+			toggles.zenMode === true ||
+			toggles.viewMode === true,
+	);
 	const [id] = ids;
-	if (!c || interactive || (!id && !style) || (site && getPlayer(site.url))) return null;
+	if (!c || isHidden || (!id && !style) || (site && getPlayer(site.url))) return null;
 
 	const has = (types: readonly string[]) =>
 		style?.types.some((t) => types.includes(t)) ?? false;
-	const run = (name: CanvasActionName) => (v: unknown) => c.run(name, v);
-	const extraFields: [
-		boolean,
-		string,
-		readonly (readonly [string | number | null, string])[],
-		unknown,
-		CanvasActionName,
-	][] = style
-		? [
-				[
-					has(FILLED) && style.backgroundColor !== "transparent",
-					"Fill",
-					OPTS.fills,
-					style.fillStyle,
-					"changeFillStyle",
-				],
-				[
-					has([...OUTLINED, "freedraw"]),
-					"Width",
-					OPTS.widths,
-					style.strokeWidth,
-					"changeStrokeWidth",
-				],
-				[has(OUTLINED), "Line", OPTS.strokes, style.strokeStyle, "changeStrokeStyle"],
-				[has(OUTLINED), "Look", OPTS.roughness, style.roughness, "changeSloppiness"],
-				[
-					has(ROUNDABLE),
-					"Edges",
-					OPTS.edges,
-					style.round ? "round" : "sharp",
-					"changeRoundness",
-				],
-			]
-		: [];
+	const isBucket = tool === "bucketfill";
+	const morePanels = (
+		[
+			[has([...OUTLINED, "freedraw"]), "changeStrokeWidth"],
+			[has(["freedraw"]), "changeFreedrawMode"],
+			[has(OUTLINED), "changeStrokeStyle"],
+			[has([...OUTLINED, "stickynote"]), "changeSloppiness"],
+			[has(ROUNDABLE), "changeRoundness"],
+			[!has(["autoshape"]), "changeOpacity"],
+		] satisfies [boolean, CanvasActionName][]
+	).flatMap(([isShown, name]) => (isShown ? [name] : []));
 
 	return (
 		<Bar label="Selection options" className="flex-wrap justify-center">
@@ -237,111 +149,80 @@ export function ContextBar() {
 							onClick={() => void c.saveImage(imageFileId)}
 						/>
 					)}
-					{has(STROKED) && (
-						<ColorPopover
-							label="Stroke color"
-							colors={STROKE_COLORS}
-							value={style.strokeColor}
-							onChange={(currentItemStrokeColor) =>
-								c.run("changeStrokeColor", { currentItemStrokeColor })
-							}
+					{imageFileId && (
+						<BarButton
+							label="Crop image"
+							icon={CropIcon}
+							onClick={() => c.run("cropEditor")}
 						/>
 					)}
-					{has(FILLED) && (
-						<ColorPopover
+					{has(STROKED) && (
+						<StylePopover
+							label="Stroke color"
+							popup="elementStroke"
+							trigger={<Swatch color={style.strokeColor} />}
+							panels={["changeStrokeColor"]}
+						/>
+					)}
+					{(has(FILLED) || has(["stickynote"])) && (
+						<StylePopover
 							label="Fill color"
-							colors={FILL_COLORS}
-							value={style.backgroundColor}
-							swatchClassName="rounded-[4px]"
-							onChange={(currentItemBackgroundColor) =>
-								c.run("changeBackgroundColor", { currentItemBackgroundColor })
-							}
+							popup="elementBackground"
+							trigger={<Swatch color={style.backgroundColor} className="rounded-[4px]" />}
+							panels={[
+								isBucket ? "changeBucketFillBackgroundColor" : "changeBackgroundColor",
+								...(has(FILLED) && (isBucket || style.backgroundColor !== "transparent")
+									? (["changeFillStyle"] as const)
+									: []),
+							]}
 						/>
 					)}
 					{has(["text"]) && (
-						<>
-							<BarPopover label="Font" trigger={<BarIcon icon={TextFontIcon} />}>
-								<Choices
-									options={OPTS.fonts}
-									value={style.fontFamily}
-									onChange={(currentItemFontFamily) =>
-										c.run("changeFontFamily", { currentItemFontFamily })
-									}
-								/>
-							</BarPopover>
-							<BarPopover label="Text size" trigger={<BarIcon icon={TextIcon} />}>
-								<Choices
-									options={OPTS.sizes}
-									value={style.fontSize}
-									onChange={run("changeFontSize")}
-								/>
-							</BarPopover>
-							{TEXT_ALIGNS.map(([v, label, icon]) => (
-								<BarButton
-									key={v}
-									label={label}
-									icon={icon}
-									active={style.textAlign === v}
-									onClick={() => c.run("changeTextAlign", v)}
-								/>
-							))}
-						</>
+						<StylePopover
+							label="Text"
+							popup="fontFamily"
+							trigger={<BarIcon icon={TextFontIcon} />}
+							panels={[
+								"changeFontFamily",
+								"changeFontSize",
+								"changeTextAlign",
+								"changeVerticalAlign",
+							]}
+						/>
 					)}
 					{has(["arrow"]) && (
-						<BarPopover
+						<StylePopover
 							label="Arrow"
 							trigger={<BarIcon icon={CurvyRightDirectionIcon} />}
-							className="w-80 flex-col gap-2"
-						>
-							<Field label="Type">
-								<Choices
-									options={OPTS.arrows}
-									value={style.arrowType}
-									onChange={run("changeArrowType")}
-								/>
-							</Field>
-							{(["start", "end"] as const).map((position) => (
-								<Field key={position} label={position === "start" ? "Start" : "End"}>
-									<Choices
-										options={OPTS.heads}
-										value={
-											position === "start" ? style.startArrowhead : style.endArrowhead
-										}
-										onChange={(type) => c.run("changeArrowhead", { position, type })}
-									/>
-								</Field>
-							))}
-						</BarPopover>
+							panels={["changeArrowType", "changeArrowhead"]}
+						/>
 					)}
-					<BarPopover
-						label="More styles"
-						trigger={<BarIcon icon={SlidersHorizontalIcon} />}
-						className="w-80 flex-col gap-2"
-					>
-						{extraFields.map(([show, label, options, value, action]) =>
-							show ? (
-								<Field key={label} label={label}>
-									<Choices options={options} value={value} onChange={run(action)} />
-								</Field>
-							) : null,
-						)}
-						<Field label="Opacity">
-							<Slider
-								key={style.opacity}
-								min={0}
-								max={100}
-								step={5}
-								defaultValue={style.opacity}
-								aria-label="Opacity"
-								onValueCommitted={run("changeOpacity")}
+					{morePanels.length > 0 && !isBucket && (
+						<StylePopover
+							label="More styles"
+							trigger={<BarIcon icon={SlidersHorizontalIcon} />}
+							panels={morePanels}
+						/>
+					)}
+				</>
+			)}
+			{id && (
+				<>
+					<BarDivider />
+					<BarPopover label="Order" trigger={<BarIcon icon={LayersIcon} />}>
+						{ORDERS.map(([name, label, icon]) => (
+							<BarButton
+								key={name}
+								label={label}
+								icon={icon}
+								onClick={() => c.run(name)}
 							/>
-						</Field>
+						))}
 					</BarPopover>
 				</>
 			)}
 			{ids.length > 1 && (
 				<>
-					<BarDivider />
 					{!grouped && (
 						<BarPopover label="Align" trigger={<BarIcon icon={AlignLeftIcon} />}>
 							<div className="grid grid-cols-3 gap-1">
@@ -370,62 +251,49 @@ export function ContextBar() {
 	);
 }
 
-const Field = ({ label, children }: { label: string; children: ReactNode }) => (
-	<div className="flex w-full items-center gap-2 text-[12px]">
-		<span className="w-12 shrink-0 text-[var(--text-muted)]">{label}</span>
-		<div className="flex min-w-0 flex-1 flex-wrap gap-1">{children}</div>
-	</div>
-);
-
-const Choices = <T extends string | number | null>({
-	options,
-	value,
-	onChange,
-}: {
-	options: readonly (readonly [T, string])[];
-	value: unknown;
-	onChange: (value: T) => void;
-}) =>
-	options.map(([opt, label]) => (
-		<BarButton
-			key={label}
-			label={label}
-			active={opt === value}
-			onClick={() => onChange(opt)}
-			className="h-7"
-		>
-			{label}
-		</BarButton>
-	));
-
-const ColorPopover = ({
+/** Excalidraw's own controls in one of our popovers; a shortcut can open it too. */
+const StylePopover = ({
 	label,
-	colors,
-	value,
-	swatchClassName,
-	onChange,
+	trigger,
+	popup,
+	panels,
 }: {
 	label: string;
-	colors: Record<string, string>;
-	value: string;
-	swatchClassName?: string;
-	onChange: (color: string) => void;
-}) => (
-	<BarPopover
-		label={label}
-		trigger={<Swatch color={value} className={swatchClassName} />}
-		className="w-40"
-	>
-		{Object.entries(colors).map(([color, name]) => (
-			<BarButton
-				key={color}
-				label={name}
-				active={color === value}
-				onClick={() => onChange(color)}
-			>
-				<Swatch color={color} className={swatchClassName} />
-			</BarButton>
-		))}
-		<CustomColor key={value} value={value} onChange={onChange} />
-	</BarPopover>
-);
+	trigger: ReactNode;
+	popup?: string;
+	panels: readonly CanvasActionName[];
+}) => {
+	const c = useBoard((b) => b.controller);
+	const isRequested = useBoard((b) => popup !== undefined && b.popup === popup);
+	const [isOpen, setIsOpen] = useState(false);
+	return (
+		<BarPopover
+			label={label}
+			trigger={trigger}
+			open={isOpen || isRequested}
+			onOpenChange={(open) => {
+				setIsOpen(open);
+				if (!open) c?.closePopup();
+			}}
+		>
+			<StylePanels panels={panels} />
+		</BarPopover>
+	);
+};
+
+const StylePanels = ({ panels }: { panels: readonly CanvasActionName[] }) => {
+	const c = useBoard((b) => b.controller);
+	const isDark = useIsDark();
+	const [, redraw] = useReducer((n: number) => n + 1, 0);
+	// The controls read Excalidraw's state as they render, so follow its changes.
+	useEffect(() => c?.onChange(redraw), [c]);
+	return (
+		<div className={cn("excalidraw canvas-panels", isDark && "theme--dark")}>
+			<div className="selected-shape-actions">
+				{panels.map((name) => (
+					<Fragment key={name}>{c?.renderPanel(name)}</Fragment>
+				))}
+			</div>
+		</div>
+	);
+};

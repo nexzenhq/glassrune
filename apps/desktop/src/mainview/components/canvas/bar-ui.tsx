@@ -97,13 +97,16 @@ export const BarPopover = ({
 	trigger,
 	children,
 	className,
+	...props
 }: {
 	label: string;
 	trigger: ReactNode;
 	children: ReactNode;
 	className?: string;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }) => (
-	<Popover>
+	<Popover {...props}>
 		<PopoverTrigger render={<BarButton label={label} />}>{trigger}</PopoverTrigger>
 		<PopoverContent
 			side="top"

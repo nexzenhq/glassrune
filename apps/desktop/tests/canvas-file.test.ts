@@ -1,5 +1,5 @@
 import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import type { BinaryFiles, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("@/lib/native", () => ({ invoke: vi.fn(() => Promise.resolve()) }));
@@ -71,9 +71,9 @@ const open = async (text: string) => {
 		onBackground: () => {},
 		onReadable,
 	});
-	const change = (next: object[]) => {
+	const change = (next: object[], files: BinaryFiles = {}) => {
 		elements = next as unknown as typeof elements;
-		sync.handleChange({ elements, files: {}, background: "#ffffff", grid: false });
+		sync.handleChange({ elements, files, background: "#ffffff", grid: false });
 	};
 	return {
 		sync,
@@ -82,6 +82,7 @@ const open = async (text: string) => {
 		hold: (id: string) => {
 			busy = { cursorButton: "down", selectedElementIds: { [id]: true } };
 		},
+		scene: () => elements,
 		shown: () =>
 			elements.filter(({ isDeleted }) => !isDeleted).map(({ id, x }) => [id, x]),
 		content: () => getBoardFile(file.id)?.content ?? "",
@@ -135,6 +136,18 @@ describe("an open board", () => {
 			shape("b", 90, 2),
 			unknown,
 		]);
+	});
+
+	test("saves a picture that comes in after its element", async () => {
+		const { change, sync, content } = await open(board([]));
+		const image = { ...shape("a"), type: "image", fileId: "pic" };
+		change([]);
+		change([image]);
+		sync.commit();
+		const file = { id: "pic", mimeType: "image/png", dataURL: "data:image/png;base64," };
+		change([image], { pic: file } as unknown as BinaryFiles);
+		sync.commit();
+		expect(read(content()).files).toEqual({ pic: file });
 	});
 
 	test("saves what was put on it as it opened", async () => {
@@ -218,6 +231,17 @@ describe("a change by another program", () => {
 			["a", 5],
 			["b", 0],
 		]);
+	});
+
+	test("gives an external edit a newer version, without rewriting the file", async () => {
+		const { change, sync, scene, content, replaceFile } = await open(board([shape("a")]));
+		change([shape("a")]);
+		const edited = board([shape("a", 9)]);
+		replaceFile(edited);
+		expect(scene()[0]).toMatchObject({ x: 9, version: 2 });
+		change([...scene()]);
+		sync.commit();
+		expect(content()).toBe(edited);
 	});
 
 	test("keeps an external edit when an earlier save finishes with newer edits waiting", async () => {

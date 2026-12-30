@@ -6,6 +6,8 @@ import {
 	useCallback,
 	useEffect,
 	useEffectEvent,
+	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 	type ComponentProps,
@@ -13,7 +15,14 @@ import {
 	type KeyboardEvent,
 	type MouseEvent,
 } from "react";
-import { Excalidraw } from "@excalidraw/excalidraw";
+import { createPortal } from "react-dom";
+import { Excalidraw, useHandleLibrary } from "@excalidraw/excalidraw";
+import {
+	createGoogleFontProvider,
+	createGoogleFontResolver,
+	GOOGLE_FONT_PROVIDER_KEY,
+	registerFontResolvers,
+} from "@excalidraw/excalidraw/fonts/google";
 import type { ClipboardData } from "@excalidraw/excalidraw/clipboard";
 import type { ExcalidrawImperativeAPI, UIOptions } from "@excalidraw/excalidraw/types";
 import { Logout01Icon } from "@hugeicons/core-free-icons";
@@ -21,7 +30,7 @@ import { showEditorNotice } from "@/components/editor-area/editor-notice-store";
 import { Button } from "@/components/ui/button";
 import { useIsDark } from "@/hooks/use-theme";
 import { useWorkspaceRoot } from "@/hooks/use-workspace";
-import { takePendingNotes } from "@/lib/boards";
+import { takePendingJoin, takePendingNotes } from "@/lib/boards";
 import {
 	backgroundOf,
 	getBoardFile,
@@ -30,7 +39,6 @@ import {
 	recallView,
 	rememberView,
 	toBinaryFiles,
-	toKnownElements,
 	toSceneElements,
 	type BoardDocument,
 	type BoardSnapshot,
@@ -42,31 +50,42 @@ import {
 	useCanvasPrefs,
 	type BoardStore,
 } from "@/lib/canvas/board-store";
-import { createCanvasSession, type CanvasSession } from "@/lib/canvas/controller";
+import {
+	createCanvasSession,
+	toElementLink,
+	type CanvasSession,
+} from "@/lib/canvas/controller";
+import { connectLibrary, libraryAdapter, syncLibrary } from "@/lib/canvas/library";
 import { createSitesManager, type UnderlaySite } from "@/lib/canvas/live";
 import {
+	canvasFiles,
 	droppedUrl,
 	getCanvasDrag,
 	hasCanvasDrag,
 	hasDroppable,
 	imageFiles,
-	pickImages,
 } from "@/lib/canvas/media";
 import { toBackdropColor, toPastedLinks } from "@/lib/canvas/site-data";
 import { isMac } from "@/lib/platform";
+import { openUrl } from "@/lib/native";
 import { flushSaves } from "@/lib/save";
 import { takeDroppedImages } from "@/lib/site-views";
 import { useEditorStore } from "@/stores/editor-store";
 import { BarIcon } from "./bar-ui";
 import { BottomBar } from "./bottom-bar";
+import { Commands } from "./commands";
 import { ContextBar } from "./context-bar";
+import { ExportDialog } from "./export-dialog";
+import { ShareDialog } from "./share-dialog";
 import { SiteCard, SiteLinks } from "./site-layer";
 import { Tray } from "./tray";
 
 const UI_OPTIONS: Partial<UIOptions> = {
+	// Our bars adapt to a narrow window, so its own compact layouts never show.
+	getFormFactor: () => "desktop",
 	canvasActions: {
 		changeViewBackgroundColor: false,
-		clearCanvas: false,
+		clearCanvas: true,
 		export: false,
 		loadScene: false,
 		saveAsImage: false,
@@ -74,7 +93,20 @@ const UI_OPTIONS: Partial<UIOptions> = {
 		toggleTheme: false,
 	},
 };
+const googleFonts = createGoogleFontProvider();
+const FONT_PROVIDERS = { [GOOGLE_FONT_PROVIDER_KEY]: googleFonts };
+registerFontResolvers({ [GOOGLE_FONT_PROVIDER_KEY]: createGoogleFontResolver() });
 const renderEmbeddable = () => <></>;
+/** Excalidraw's own links, as in its help and library, open in the browser. A link on
+ *  an item goes through `onLinkOpen`. */
+const handleWebLink = (event: MouseEvent) => {
+	const link = event.target instanceof Element && event.target.closest("a[target]");
+	if (!(link instanceof HTMLAnchorElement) || !/^https?:$/.test(link.protocol)) return;
+	if (link.closest(".excalidraw-hyperlinkContainer")) return;
+	event.preventDefault();
+	event.stopPropagation();
+	void openUrl(link.href);
+};
 const isTyping = ({ target }: Pick<Event, "target">) =>
 	target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
 
@@ -206,13 +238,29 @@ function CanvasEditor({
 	};
 	const [sites, setSites] = useState<UnderlaySite[]>([]);
 	const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
+	useHandleLibrary({ excalidrawAPI: api, adapter: libraryAdapter });
+	useEffect(() => (api ? connectLibrary(api) : undefined), [api]);
 	const [isDragging, setIsDragging] = useState(false);
 	const interactiveId = useBoard((ui) => ui.interactiveId);
 	const nativeUi = useBoard((ui) => ui.nativeUi);
 	const isSiteSelected = useBoard((ui) => ui.selection.site !== undefined);
 	const background = useBoard((ui) => ui.background);
+	const isShared = useBoard((ui) => ui.share !== null);
+	const isGuestViewing = useBoard((ui) => ui.share?.canEdit === false);
+	const following = useBoard((ui) => ui.following);
 	const showEmpty = useBoard(
 		({ controller, empty, tool }) => controller !== null && empty && tool === "selection",
+	);
+	const [contextBar, setContextBar] = useState<HTMLDivElement | null>(null);
+	// In Excalidraw's tree, as the context bar shows some of its controls.
+	const editorChildren = useMemo(
+		() => (
+			<>
+				<Commands />
+				{contextBar && createPortal(<ContextBar />, contextBar)}
+			</>
+		),
+		[contextBar],
 	);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const backdropRef = useRef<HTMLDivElement>(null);
@@ -226,6 +274,9 @@ function CanvasEditor({
 		(layer: HTMLDivElement | null) => (layer ? sitesManager.addLayer(layer) : undefined),
 		[sitesManager],
 	);
+
+	// Before Excalidraw empties itself, so that the last change still goes out.
+	useLayoutEffect(() => () => sessionRef.current?.controller.stopSharing(), []);
 
 	useEffect(() => {
 		const root = rootRef.current;
@@ -256,6 +307,8 @@ function CanvasEditor({
 		session.notifyChange();
 
 		const path = getBoardFile(fileId)?.path;
+		const link = path && takePendingJoin(path);
+		if (link) void session.controller.join(link);
 		const notes = path && takePendingNotes(path);
 		if (notes)
 			void session.controller
@@ -268,7 +321,7 @@ function CanvasEditor({
 			if (images.length === 0) return;
 			e.preventDefault();
 			e.stopPropagation();
-			void session.controller.addImages(images);
+			void session.controller.addFiles(images);
 		};
 		// Clicking outside the canvas (e.g. sidebar or tabs) exits live-site interaction.
 		const onOutsideDown = ({ target }: PointerEvent) => {
@@ -308,10 +361,6 @@ function CanvasEditor({
 	useEffect(() => sessionRef.current?.themeChanged(), [isDark]);
 
 	const handlePaste = (data: ClipboardData) => {
-		if (data.elements)
-			data.elements = toKnownElements(
-				data.elements as unknown as Parameters<typeof toKnownElements>[0],
-			) as unknown as typeof data.elements;
 		isPastingText.current = data.elements === undefined;
 		setTimeout(() => (isPastingText.current = false));
 		const links =
@@ -341,23 +390,21 @@ function CanvasEditor({
 			);
 		if (cmd && key === "s") return stop(() => void flushSaves());
 		if (cmd && key === "o") return stop();
-		if (cmd && event.shiftKey && key === "e")
-			return stop(() => void controller.exportPng());
+		if (cmd && event.shiftKey && key === "e") return stop(controller.openExport);
 		if (isTyping(event)) return;
 		if (event.key === "Escape" && interactiveId) return stop(controller.stopInteracting);
 		const siteId = interactiveId || session.getSelectedSiteId();
 		if (cmd && event.shiftKey && key === "r" && siteId)
 			return stop(() => !event.repeat && controller.reloadSite(siteId));
 		if (event.shiftKey && event.altKey && event.code === "KeyC")
-			return stop(() => void controller.copyPng());
+			return stop(() => void controller.copyAs("png"));
 		if (cmd || event.altKey) return;
 		if (event.shiftKey && key === "i")
 			return stop(() => {
 				controller.stopInteracting();
 				useCanvasPrefs.setState(({ trayOpen }) => ({ trayOpen: !trayOpen }));
 			});
-		if (key === "9")
-			return stop(() => void pickImages().then((files) => controller.addImages(files)));
+		if (key === "9") return stop(() => controller.setTool("image"));
 		if (event.key === "Enter" && siteId && !(event.target instanceof HTMLButtonElement))
 			stop(() => controller.activate(siteId));
 	};
@@ -372,12 +419,13 @@ function CanvasEditor({
 		event.preventDefault();
 		event.stopPropagation();
 		const pt = { clientX: event.clientX, clientY: event.clientY };
-		const images = imageFiles(data);
+		const files = canvasFiles(data);
 		const url = droppedUrl(data);
 		if (item) void controller.addLibraryItems([item], pt);
-		else if (images.length > 0) void controller.addImages(images, pt);
+		else if (files.length > 0) void controller.addFiles(files, pt);
 		else if (url) void controller.addImageUrl(url, pt);
-		else showEditorNotice("Only images can be dropped on a canvas.");
+		else
+			showEditorNotice("Only images, canvases and shape libraries can be dropped here.");
 	};
 
 	return (
@@ -396,6 +444,7 @@ function CanvasEditor({
 				s.controller.interact(siteId);
 			}}
 			onKeyDownCapture={handleKeyDown}
+			onClickCapture={handleWebLink}
 			onDragOverCapture={(e: DragEvent) => {
 				if (!hasCanvasDrag(e.dataTransfer) && !hasDroppable(e.dataTransfer.types)) return;
 				e.preventDefault();
@@ -432,12 +481,16 @@ function CanvasEditor({
 				}
 			>
 				<Excalidraw
-					excalidrawAPI={setApi}
+					onInitialize={setApi}
 					initialData={initialDataRef.current}
 					theme={isDark ? "dark" : "light"}
 					UIOptions={UI_OPTIONS}
-					viewModeEnabled={false}
-					zenModeEnabled={false}
+					fontProviders={FONT_PROVIDERS}
+					onLibraryChange={(items) => {
+						if (api) syncLibrary(api, items);
+					}}
+					libraryReturnUrl="glassrune://library/"
+					generateLinkForSelection={toElementLink}
 					validateEmbeddable={(link) =>
 						!isPastingText.current && /^https?:\/\//i.test(link)
 					}
@@ -448,13 +501,20 @@ function CanvasEditor({
 						if (el.link) void sessionRef.current?.openLink(el.link);
 					}}
 					aiEnabled={false}
+					isCollaborating={isShared}
+					viewModeEnabled={isGuestViewing || undefined}
+					userToFollow={following}
+					onUserFollow={(follow) => sessionRef.current?.handleFollow(follow)}
+					onPointerUpdate={(update) => sessionRef.current?.handleSharedPointer(update)}
 					onChange={(els, state, files) =>
 						sessionRef.current?.handleChange(els, state, files)
 					}
 					onScrollChange={(sx, sy, zoom) =>
 						sessionRef.current?.handleView(sx, sy, zoom.value)
 					}
-				/>
+				>
+					{editorChildren}
+				</Excalidraw>
 			</div>
 			<SiteLinks sites={sites} underlay={sitesManager} />
 			{isDragging && (
@@ -488,10 +548,12 @@ function CanvasEditor({
 			)}
 			<div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[var(--chrome-drag-height)] bg-linear-to-b from-[color-mix(in_srgb,var(--bg-base)_80%,transparent)] from-50% to-transparent" />
 			<div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex flex-col items-center gap-2">
-				<ContextBar />
+				<div ref={setContextBar} className="contents" />
 				<BottomBar />
 			</div>
 			<Tray />
+			<ExportDialog />
+			<ShareDialog />
 		</div>
 	);
 }

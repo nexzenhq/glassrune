@@ -9,7 +9,7 @@ type SiteRequest =
 	| ({ type: "sync" } & SiteSyncPayload)
 	| { type: "snapshot"; id: string; width: number }
 	| { type: "reload" | "toggle-video"; id: string }
-	/** Whether images dropped from Finder go to the page. */
+	/** Whether images and shape libraries dropped from Finder go to the page. */
 	| { type: "take-images"; on: boolean };
 
 declare global {

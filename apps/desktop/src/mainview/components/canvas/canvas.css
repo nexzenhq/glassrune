@@ -1,15 +1,24 @@
-/* Excalidraw overrides and context menu styling (icons injected lazily by bridge.ts). */
+/* Excalidraw's look inside Glassrune. Its toolbars give way to our own bars. */
 .glassrune-canvas:not([data-native-ui]) .excalidraw {
-	.FixedSideContainer,
-	.App-bottom-bar,
-	.mobile-misc-tools-container,
-	.layer-ui__wrapper__footer,
+	.exc-region-top-left,
+	.exc-region-center-left,
+	.exc-region-top-center,
+	.exc-region-bottom-right,
+	.exc-region-bottom-left .exc-region-row,
+	.exc-region-top-right .sidebar-trigger,
 	.HintViewer,
 	.welcome-screen-center {
 		display: none !important;
 	}
-	.scroll-back-to-content {
-		bottom: 8.5rem;
+	/* Messages, above our bars. */
+	.floating-status-stack {
+		bottom: 6.25rem;
+	}
+	.exc-region-column-right {
+		margin-top: var(--chrome-height);
+	}
+	.minimap {
+		margin-bottom: 3.75rem;
 	}
 }
 
@@ -17,124 +26,51 @@
 	display: none;
 }
 
-.glassrune-canvas .excalidraw .context-menu {
-	padding: 5px;
-	border-radius: 12px;
-	border: 1px solid var(--line-subtler);
-	background-color: color-mix(in srgb, var(--bg-base) 92%, transparent);
-	box-shadow: 0 15px 35px rgb(0 0 0 / 15%);
-	color: var(--text-secondary);
-	display: flex;
-	flex-direction: column;
-
-	li:is(
-		[data-testid="copyAsPng"],
-		[data-testid="copyAsSvg"],
-		[data-testid="addToLibrary"],
-		[data-testid="zenMode"],
-		[data-testid="viewMode"],
-		[data-testid="stats"],
-		[data-testid="copyElementLink"]
-	) {
-		display: none;
-	}
-
-	[data-testid="bringForward"] {
-		order: 1;
-	}
-	[data-testid="sendBackward"] {
-		order: 2;
-	}
-	[data-testid="bringToFront"] {
-		order: 3;
-	}
-	[data-testid="sendToBack"] {
-		order: 4;
-	}
-	[data-testid="bringToFront"] ~ * {
-		order: 5;
-	}
-
-	.context-menu-item {
-		color: inherit;
-		font-size: 13px;
-		display: grid;
-		grid-template-columns: auto 1fr auto;
-		gap: 10px;
-		padding: 5px 10px;
-		border-radius: 7px;
-	}
-	.context-menu-item:hover {
-		background-color: var(--surface-subtle-strong);
-		color: var(--text-primary);
-	}
-	.context-menu-item::before {
-		position: static;
-		width: 14px;
-		height: 14px;
-		margin: 0;
-		background-color: currentcolor;
-		content: "";
-		opacity: 0.75;
-		mask: var(--item-icon) center / contain no-repeat;
-	}
-	.context-menu-item:hover::before {
-		opacity: 1;
-	}
-	.context-menu-item.dangerous:not(:hover)::before {
-		background-color: #f03e3e;
-	}
-
-	hr {
-		border: 0;
-		border-top: 1px solid var(--line-subtler);
-		margin: 4px 10px;
-		&:is(
-			:has(+ [data-testid="copyAsPng"] + [data-testid="copyAsSvg"] + hr),
-			:has(+ [data-testid="addToLibrary"] + hr)
-		) {
-			display: none;
-		}
-	}
-
-	[data-testid="reloadSite"] {
-		.context-menu-item__label::before {
-			content: "Reload site";
-		}
-		.context-menu-item__shortcut::before {
-			content: "Ctrl+Shift+R";
-		}
-	}
-	[data-testid="pastePlainText"] {
-		.context-menu-item__label::before {
-			content: "Paste as plain text";
-		}
-		.context-menu-item__shortcut::before {
-			content: "Ctrl+Shift+V";
-		}
+.glassrune-canvas .excalidraw .dropdown-menu.context-menu {
+	--border-radius-lg: 12px;
+	[data-testid="reloadSite"] .dropdown-menu-item__text::before {
+		content: "Reload site";
 	}
 }
 
-.glassrune-canvas[data-mac] .excalidraw {
-	[data-testid="reloadSite"] .context-menu-item__shortcut::before {
-		content: "Cmd+Shift+R";
-	}
-	[data-testid="pastePlainText"] .context-menu-item__shortcut::before {
-		content: "Cmd+Shift+V";
+.glassrune-canvas .excalidraw :is(.exc-stats > .Island, .minimap),
+.excalidraw .color-picker-content {
+	border: 1px solid var(--border-color);
+}
+
+/* Color and font lists open beside the panel, past the edge of our popover around it. */
+.glassrune-canvas [data-radix-popper-content-wrapper] > [data-side="right"] {
+	margin-left: 1.5rem;
+}
+.glassrune-canvas [data-radix-popper-content-wrapper] > [data-side="left"] {
+	margin-right: 1.5rem;
+}
+
+/* Our base styles leave these without a size. */
+.excalidraw .command-item .icon svg {
+	width: var(--icon-size);
+	height: var(--icon-size);
+}
+
+/* Excalidraw's style controls, shown in our own popovers. */
+.excalidraw.canvas-panels {
+	position: static;
+	width: 13rem;
+	height: auto;
+	overflow: visible;
+	background: none;
+	color: inherit;
+	.selected-shape-actions {
+		padding: 0.25rem;
 	}
 }
 
 .glassrune-canvas[data-site-selected] .excalidraw {
 	.context-menu
-		li:is(
+		:is(
 			[data-testid="cropEditor"],
 			[data-testid="flipHorizontal"],
 			[data-testid="flipVertical"]
-		),
-	.context-menu
-		hr:is(
-			:has(+ [data-testid="cropEditor"] + hr),
-			:has(+ [data-testid="flipHorizontal"] + [data-testid="flipVertical"] + hr)
 		),
 	.excalidraw-hyperlinkContainer:not(:has(.excalidraw-hyperlinkContainer-input)) {
 		display: none;
@@ -147,16 +83,23 @@
 .glassrune-canvas .excalidraw :is(.excalidraw-hyperlinkContainer, .sidebar) {
 	z-index: 15;
 }
+/* Between the tabs and our bar. */
 .glassrune-canvas .excalidraw .sidebar {
 	top: var(--chrome-height);
+	bottom: 4.75rem;
+	height: auto;
 }
 
 :is(.glassrune-canvas, body) .excalidraw {
 	--color-primary: var(--accent);
 	--color-primary-darker: color-mix(in srgb, var(--accent) 88%, black);
 	--color-primary-darkest: color-mix(in srgb, var(--accent) 76%, black);
-	--color-primary-light: color-mix(in srgb, var(--accent) 22%, white);
+	--color-primary-light: color-mix(in srgb, var(--accent) 22%, var(--bg-base));
 	--color-selection: var(--accent);
+	--color-surface-primary-container: color-mix(in srgb, var(--accent) 24%, transparent);
+	--color-on-primary-container: var(--accent);
+	--island-bg-color: color-mix(in srgb, var(--bg-base) 96%, var(--fg-base));
+	--popup-bg-color: var(--island-bg-color);
 }
 
 .glassrune-canvas .excalidraw,

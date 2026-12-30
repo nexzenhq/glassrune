@@ -26,7 +26,11 @@ bun run dev:web  # the website, on :4321
 
 ## Canvas
 
-A canvas is a plain `.excalidraw` file in your workspace, which other Excalidraw apps can open. Draw on it, add notes and images from the workspace, and paste links to put websites, YouTube videos and X posts on it. On macOS those are live: double-click one to use it. On Windows they are cards that open in the browser.
+A canvas is a plain `.excalidraw` file in your workspace, which other Excalidraw apps can open. Draw on it, add notes and images from the workspace, and paste links to put websites, YouTube videos and X posts on it. On macOS and Windows those are live: double-click one to use it. On Linux they are pictures or cards that open in the browser.
+
+It has the tools of [excalidraw.com](https://excalidraw.com), including shape libraries, frames, Mermaid diagrams, charts from pasted tables, and PNG, SVG and clipboard export. Its AI features and the paid Excalidraw+ ones are left out.
+
+**Sharing.** The people button in the canvas bar makes a link to edit or only view the canvas with you. Others open it with "Join Shared Canvas" in their own Glassrune, and need your canvas to stay open. Computers connect to each other directly where they can. The public [PeerJS](https://peerjs.com) server introduces them, and relays the traffic when a direct connection is not possible. The drawing is encrypted with a key that is only in the link.
 
 ## Google Drive sync
 

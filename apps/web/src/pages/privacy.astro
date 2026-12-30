@@ -5,6 +5,7 @@ import { REPO } from "@/lib/site";
 const sections = {
 	notes: "Your notes",
 	network: "What leaves your computer",
+	sharing: "Shared canvases",
 	drive: "Google Drive sync",
 	website: "This website",
 	contact: "Questions and updates",
@@ -19,7 +20,7 @@ const sections = {
 		<header class="lg:sticky lg:top-28 lg:self-start">
 			<h1 class="text-5xl">Privacy policy</h1>
 			<p class="mt-3 text-sm text-haze">
-				Updated <time datetime="2026-12-27">December 27, 2026</time>
+				Updated <time datetime="2026-12-31">December 31, 2026</time>
 			</p>
 			<nav
 				aria-label="On this page"
@@ -57,7 +58,38 @@ const sections = {
 					gets a request for it.
 				</li>
 				<li>
+					<b>Websites on a canvas.</b> A website you run on a canvas loads as it would in
+					a browser. YouTube videos show a preview picture from YouTube.
+				</li>
+				<li>
+					<b>Fonts and shape libraries.</b> A canvas gets a Google font from Google when
+					it uses one, and a shape library from excalidraw.com when you add one.
+				</li>
+				<li>
+					<b>Shared canvases.</b> Only while you share a canvas or join one, as described
+					below.
+				</li>
+				<li>
 					<b>Google Drive.</b> Only if you sign in to sync, as described below.
+				</li>
+			</ul>
+
+			<h2 id="sharing">{sections.sharing}</h2>
+			<p>
+				A shared canvas goes from computer to computer, encrypted with a key that is only
+				in the link. Anyone with the link can open it while you share.
+			</p>
+			<ul>
+				<li>
+					<b>What others get.</b> The canvas with its pictures, the name you chose, your
+					cursor and the part of the canvas you see. They keep a copy.
+				</li>
+				<li>
+					<b>Who helps connect.</b> The computers find each other through the public{" "}
+					<a href="https://peerjs.com">PeerJS</a> server, and also use Google's to learn
+					their own address. If a direct connection fails, a PeerJS server passes the
+					encrypted data on. These servers and the people you share with can see your IP
+					address, but the servers cannot see the canvas.
 				</li>
 			</ul>
 
