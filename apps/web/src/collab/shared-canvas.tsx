@@ -1,6 +1,6 @@
 import "@excalidraw/excalidraw/index.css";
 import "./shared-canvas.css";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createStore, useStore } from "zustand";
 import {
 	Excalidraw,
@@ -80,7 +80,8 @@ export default function SharedCanvas({
 	const share = useStore(store, (s) => s.share);
 	const following = useStore(store, (s) => s.following);
 
-	useEffect(() => {
+	// A layout effect, as the last edits must go out before Excalidraw empties its scene.
+	useLayoutEffect(() => {
 		if (!api) return;
 		const session = createShareSession({
 			api,
@@ -123,7 +124,14 @@ export default function SharedCanvas({
 	};
 
 	return (
-		<div className="shared-canvas relative h-full">
+		<div
+			className="shared-canvas relative h-full"
+			// Excalidraw replaces the canvas with a dropped one, unless Shift is held: then it
+			// adds it.
+			onDropCapture={({ nativeEvent }) =>
+				Object.defineProperty(nativeEvent, "shiftKey", { value: true })
+			}
+		>
 			<Excalidraw
 				onInitialize={setApi}
 				initialData={{ appState: { theme: "dark" } }}

@@ -5,6 +5,7 @@ import {
 	createRoute,
 	createRouter,
 	RouterProvider,
+	useLocation,
 } from "@tanstack/react-router";
 import { toShareAddress } from "@glassrune/canvas-share/links";
 import { Card } from "./card";
@@ -38,8 +39,8 @@ const roomRoute = createRoute({
 	path: "/$room",
 	component: function Room() {
 		const { room } = roomRoute.useParams();
-		const { hash } = roomRoute.useMatch({ select: () => location });
-		const address = toShareAddress(room, hash.slice(1));
+		const key = useLocation({ select: ({ hash }) => hash });
+		const address = toShareAddress(room, key);
 		return address ? <SharedRoom key={address.key} address={address} /> : <NoCanvas />;
 	},
 });
