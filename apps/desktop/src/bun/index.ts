@@ -317,10 +317,9 @@ function openPayloadInNewWindow(payload: PendingOpenPayload) {
  *  `open -a Glassrune <path>` and the `glassrune` CLI. Also `glassrune://` links. */
 function handleOpenUrl(url: string) {
 	if (url.startsWith(APP_SCHEME)) {
-		const entry = focusedWindow() ?? windows.main();
-		if (!entry) return;
-		queueOpenEvent(entry, { workspace: null, file: null, link: url });
-		revealWindow(entry);
+		const open = focusedWindow() ?? windows.main();
+		queueOpenEvent(open ?? createAppWindow(), { workspace: null, file: null, link: url });
+		if (open) revealWindow(open);
 		return;
 	}
 	const path = fileUrlToPath(url);

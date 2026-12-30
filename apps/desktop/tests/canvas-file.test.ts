@@ -82,6 +82,7 @@ const open = async (text: string) => {
 		hold: (id: string) => {
 			busy = { cursorButton: "down", selectedElementIds: { [id]: true } };
 		},
+		scene: () => elements,
 		shown: () =>
 			elements.filter(({ isDeleted }) => !isDeleted).map(({ id, x }) => [id, x]),
 		content: () => getBoardFile(file.id)?.content ?? "",
@@ -230,6 +231,17 @@ describe("a change by another program", () => {
 			["a", 5],
 			["b", 0],
 		]);
+	});
+
+	test("gives an external edit a newer version, without rewriting the file", async () => {
+		const { change, sync, scene, content, replaceFile } = await open(board([shape("a")]));
+		change([shape("a")]);
+		const edited = board([shape("a", 9)]);
+		replaceFile(edited);
+		expect(scene()[0]).toMatchObject({ x: 9, version: 2 });
+		change([...scene()]);
+		sync.commit();
+		expect(content()).toBe(edited);
 	});
 
 	test("keeps an external edit when an earlier save finishes with newer edits waiting", async () => {

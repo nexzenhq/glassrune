@@ -21,7 +21,7 @@ import { showEditorNotice } from "@/components/editor-area/editor-notice-store";
 import { navigateToFile } from "@/hooks/editor-api";
 import { getWorkspaceRoot } from "@/hooks/workspace-api";
 import { copyImage, fileExists, revealInFileManager, saveToDownloads } from "@/lib/ipc";
-import { openPath, openUrl, readText, writeText } from "@/lib/native";
+import { openUrl, readText, writeText } from "@/lib/native";
 import { getFileStem, resolveLinkTarget } from "@/lib/paths";
 import { setPendingAnchor } from "@/lib/pending-anchor";
 import { useShareProfile } from "@/lib/share-links";
@@ -55,6 +55,7 @@ import {
 	readScene,
 	renderExport,
 	toElements,
+	toImageExtension,
 	type ExportOptions,
 	type Intake,
 	type LibraryItem,
@@ -713,16 +714,12 @@ export const createCanvasSession = (opts: {
 		saveImage: async (imageId: string) => {
 			const file = api.getFiles()[imageId];
 			if (!file) return;
-			const ext = (file.mimeType.split("/")[1]?.split("+")[0] ?? "png").replace(
-				"jpeg",
-				"jpg",
-			);
 			try {
 				const b64 =
 					file.dataURL.split(",")[1] ??
 					(await toBase64(await (await fetch(file.dataURL)).blob()));
 				showSaved(
-					await saveToDownloads(`image.${ext}`, b64),
+					await saveToDownloads(`image.${toImageExtension(file.mimeType)}`, b64),
 					"Image saved to Downloads.",
 				);
 			} catch (cause) {
@@ -768,8 +765,11 @@ export const createCanvasSession = (opts: {
 			const path = getBoardFile(fileId)?.path;
 			if (!path) return;
 			const target = await resolveLinkTarget(href, path, getWorkspaceRoot(), fileExists);
-			if (target?.kind === "external-url") await openUrl(target.url);
-			else if (target?.kind === "external-path") await openPath(target.path);
+			// Others can add links to a shared canvas, so none may start an app or a file.
+			if (target?.kind === "external-url") {
+				if (/^(?:https?|mailto|tel):/i.test(target.url)) await openUrl(target.url);
+				else showEditorNotice("Only web, email and phone links open from a canvas.");
+			} else if (target?.kind === "external-path") await revealInFileManager(target.path);
 			else if (target?.kind === "internal") {
 				if (target.anchor) setPendingAnchor(target.path, target.anchor);
 				await navigateToFile(target.path);

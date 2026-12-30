@@ -21,7 +21,17 @@ vi.mock("@excalidraw/excalidraw", () => ({
 			if (el.version > (merged.get(el.id)?.version ?? 0)) merged.set(el.id, el);
 		return [...merged.values()];
 	},
-	throttleCollabUpdate: (send: () => void) => Object.assign(send, { cancel: () => {} }),
+	throttleCollabUpdate: (send: () => void) => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const cancel = () => clearTimeout(timer);
+		return Object.assign(
+			() => {
+				cancel();
+				timer = setTimeout(send);
+			},
+			{ cancel },
+		);
+	},
 }));
 
 import { createBoardStore } from "../src/mainview/lib/canvas/board-store";
@@ -210,4 +220,48 @@ test("a field of the wrong kind is left out of a shape", async () => {
 	guest.draw({ ...shape("b"), groupIds: 1, x: "1", y: 2, frameId: null });
 	await vi.waitFor(() => expect(owner.has()).toEqual(["a1", "b1"]));
 	expect(owner.get("b")).toEqual({ ...shape("b"), y: 2, frameId: null });
+});
+
+test("a change made right before leaving still reaches everyone", async () => {
+	const { owner, links, join } = await share([shape("a")]);
+	const guest = await join("Bo", links.edit);
+	guest.draw(shape("b"));
+	guest.stop();
+	await vi.waitFor(() => expect(owner.has()).toEqual(["a1", "b1"]));
+	expect(owner.store.getState().share?.people).toBe(0);
+});
+
+test("someone who leaves while still connecting is not counted", async () => {
+	const { owner, links } = await share([shape("a")]);
+	const guest = createPerson("Bo");
+	void guest.join(links.edit);
+	// The owner has let them in, and the answer is on its way.
+	while (owner.store.getState().share?.people !== 1)
+		await new Promise((resolve) => setImmediate(resolve));
+	guest.stop();
+	await settle();
+	expect(owner.store.getState().share?.people).toBe(0);
+});
+
+test("a website runs only where someone chose to run it", async () => {
+	const site = (version: number, mode: string, url = "https://example.com/") => ({
+		...shape("s", version),
+		type: "embeddable",
+		width: 800,
+		link: url,
+		customData: { glassrune: { kind: "site", url, title: "", siteWidth: 800, mode } },
+	});
+	const modeOf = (person: ReturnType<typeof createPerson>) =>
+		person.get("s")?.customData?.glassrune.mode;
+	const { owner, links, join } = await share([site(1, "live") as never]);
+	const guest = await join("Bo", links.edit);
+	expect(modeOf(guest)).toBe("auto");
+
+	guest.draw(site(2, "auto"));
+	await vi.waitFor(() => expect(owner.has()).toEqual(["s2"]));
+	expect(modeOf(owner)).toBe("live");
+
+	guest.draw(site(3, "live", "https://other.example/"));
+	await vi.waitFor(() => expect(owner.has()).toEqual(["s3"]));
+	expect(modeOf(owner)).toBe("auto");
 });

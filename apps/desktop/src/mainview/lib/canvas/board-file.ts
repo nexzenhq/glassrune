@@ -183,10 +183,18 @@ const mergeScene = (
 ) => {
 	const before = new Map(base.document.elements.map((el) => [el.id, JSON.stringify(el)]));
 	const after = new Map(next.elements.map((el) => [el.id, JSON.stringify(el)]));
-	const incoming = toSceneElements(next.elements);
-	const incomingById = new Map(incoming.map((el) => [el.id, el]));
-	const localIds = new Set(local.map((el) => el.id));
+	const localById = new Map(local.map((el) => [el.id, el]));
 	const sameInFile = (id: string) => before.has(id) && before.get(id) === after.get(id);
+	const incoming = toSceneElements(next.elements).map((el) => {
+		const own = localById.get(el.id);
+		const isSameVersion =
+			own !== undefined &&
+			versionKey(own) === versionKey(el) &&
+			versionKey(own) === base.versions.get(el.id);
+		// Changed without a newer version, as by hand. Others on a shared canvas need one.
+		return isSameVersion && !sameInFile(el.id) ? { ...el, version: el.version + 1 } : el;
+	});
+	const incomingById = new Map(incoming.map((el) => [el.id, el]));
 
 	const merged = local.map((el) => {
 		if (
@@ -197,7 +205,7 @@ const mergeScene = (
 			return el;
 		return incomingById.get(el.id) ?? { ...el, isDeleted: true };
 	});
-	const added = incoming.filter(({ id }) => !localIds.has(id) && !base.versions.has(id));
+	const added = incoming.filter(({ id }) => !localById.has(id) && !base.versions.has(id));
 	const all = [...merged, ...added];
 
 	const incomingOrder = toOrder(incoming);

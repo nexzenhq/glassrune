@@ -66,6 +66,11 @@ const IMAGE_TYPES: readonly BinaryFileData["mimeType"][] = [
 	"image/avif",
 	"image/jfif",
 ];
+/** The type may come from someone else, so anything unknown is saved as a picture too. */
+export const toImageExtension = (type: BinaryFileData["mimeType"]) =>
+	IMAGE_TYPES.includes(type)
+		? type.replace(/^image\/(?:x-)?|\+xml$/g, "").replace("jpeg", "jpg")
+		: "png";
 
 const latin1 = new TextDecoder("latin1");
 const ascii = (bytes: Uint8Array, start: number, len: number) =>

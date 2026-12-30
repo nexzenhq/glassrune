@@ -23,6 +23,7 @@ import { parseShareLink, toShareLink } from "@/lib/share-links";
 import { BLOCKED_TYPES } from "../../../../shared/board-file";
 import type { BoardStore } from "../board-store";
 import { PLACEHOLDER_FILE_ID } from "../media";
+import { toCustomData, toSite } from "../site-data";
 import {
 	createKey,
 	createRoom,
@@ -76,6 +77,22 @@ const toSeen = ({ version, versionNonce, isDeleted }: Seen): Seen => ({
 	versionNonce,
 	isDeleted,
 });
+
+/** Whether a website runs is up to the person at this computer, not to who shares it. */
+const withOwnSiteMode = (local: readonly SceneElement[]) => {
+	const own = new Map(local.map((el) => [el.id, el]));
+	return (el: SceneElement): SceneElement => {
+		const site = toSite(el);
+		if (!site) return el;
+		const known = own.get(el.id);
+		const ownSite = known && toSite(known);
+		const mode = ownSite?.url === site.url ? ownSite.mode : "auto";
+		return {
+			...el,
+			customData: { ...el.customData, ...toCustomData({ ...site, mode }) },
+		};
+	};
+};
 
 const messageOf = (cause: unknown) =>
 	cause instanceof Error ? cause.message : String(cause);
@@ -251,17 +268,14 @@ export const createShareSession = ({
 	};
 
 	const takeScene = (incoming: Extract<Message, { type: "scene" }>["elements"]) => {
+		const local = api.getSceneElementsIncludingDeleted();
 		const remote = restoreElements(
 			incoming.filter(({ type }) => !BLOCKED_TYPES.has(type)) as unknown as Parameters<
 				typeof restoreElements
 			>[0],
 			null,
-		) as RemoteExcalidrawElement[];
-		const merged = reconcileElements(
-			api.getSceneElementsIncludingDeleted(),
-			remote,
-			api.getAppState(),
-		);
+		).map(withOwnSiteMode(local)) as RemoteExcalidrawElement[];
+		const merged = reconcileElements(local, remote, api.getAppState());
 		const byId = new Map(merged.map((el) => [el.id, el]));
 		for (const el of remote) {
 			const taken = byId.get(el.id);
@@ -344,6 +358,8 @@ export const createShareSession = ({
 	const stop = (notice?: string) => {
 		if (!run) return;
 		const { closeRoom } = run;
+		// What was just drawn may still be waiting its turn.
+		sendScene();
 		if (getShare()?.role === "owner") broadcast({ type: "end" });
 		run = null;
 		for (const { channel } of remotes.values()) channel.close();
@@ -441,12 +457,14 @@ export const createShareSession = ({
 		}
 		return new Promise<boolean>((resolve) => {
 			let isWelcome = false;
+			const hello = setTimeout(() => channel.close(), HELLO_TIMEOUT_MS);
 			const channel = openChannel(wire, [key], {
 				onMessage: (message) => {
-					if (run !== own) return;
+					if (run !== own) return channel.close();
 					if (message.type === "end")
 						return stop("The canvas isn't shared anymore. Your copy stays in this file.");
 					if (message.type === "welcome") {
+						clearTimeout(hello);
 						isWelcome = true;
 						selfId = message.id;
 						remotes.set(OWNER, { name: "", canEdit: true, channel });
@@ -465,7 +483,10 @@ export const createShareSession = ({
 						hasJoined = true;
 					}
 				},
-				onClose: () => resolve(isWelcome),
+				onClose: () => {
+					clearTimeout(hello);
+					resolve(isWelcome);
+				},
 			});
 			channel.send({ type: "hello", name: getName() });
 		});

@@ -6,6 +6,7 @@ import {
 	useCallback,
 	useEffect,
 	useEffectEvent,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -273,6 +274,9 @@ function CanvasEditor({
 		(layer: HTMLDivElement | null) => (layer ? sitesManager.addLayer(layer) : undefined),
 		[sitesManager],
 	);
+
+	// Before Excalidraw empties itself, so that the last change still goes out.
+	useLayoutEffect(() => () => sessionRef.current?.controller.stopSharing(), []);
 
 	useEffect(() => {
 		const root = rootRef.current;
