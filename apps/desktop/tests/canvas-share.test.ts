@@ -47,8 +47,8 @@ const createWires = () => {
 			a.onClose?.();
 			b.onClose?.();
 		});
-	a.send = (data) => void setTimeout(() => b.onData?.(data.slice().buffer));
-	b.send = (data) => void setTimeout(() => a.onData?.(data.slice().buffer));
+	a.send = (data) => void setTimeout(() => b.onData?.(data.slice()));
+	b.send = (data) => void setTimeout(() => a.onData?.(data.slice()));
 	a.close = b.close = close;
 	return [a, b] as const;
 };
@@ -107,6 +107,7 @@ const createPerson = (name: string, start: ReturnType<typeof shape>[] = []) => {
 			elements = [...elements.filter((el) => !ids.has(el.id)), ...drawn];
 			session.handleChange();
 		},
+		get: (id: string) => elements.find((el) => el.id === id),
 		has: () =>
 			elements.filter((el) => !el.isDeleted).map((el) => `${el.id}${el.version}`),
 	};
@@ -186,4 +187,27 @@ test("a wrong key opens nothing", async () => {
 	await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
 	expect(onMessage).not.toHaveBeenCalled();
 	expect(owner.store.getState().share?.people).toBe(0);
+});
+
+test("someone with a link from before cannot enter once sharing starts again", async () => {
+	const { owner, links } = await share([shape("a")]);
+	const address = parseShareLink(links.edit)!;
+	const late = openChannel(
+		await transport.joinRoom(address.room),
+		[await importKey(address.key)],
+		{ onMessage: () => {}, onClose: () => {} },
+	);
+	owner.stop();
+	await owner.start();
+	late.send({ type: "hello", name: "Late" });
+	await settle();
+	expect(owner.store.getState().share?.people).toBe(0);
+});
+
+test("a field of the wrong kind is left out of a shape", async () => {
+	const { owner, links, join } = await share([shape("a")]);
+	const guest = await join("Bo", links.edit);
+	guest.draw({ ...shape("b"), groupIds: 1, x: "1", y: 2, frameId: null });
+	await vi.waitFor(() => expect(owner.has()).toEqual(["a1", "b1"]));
+	expect(owner.get("b")).toEqual({ ...shape("b"), y: 2, frameId: null });
 });

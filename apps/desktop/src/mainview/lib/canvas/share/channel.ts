@@ -6,14 +6,71 @@ import { z } from "zod";
 
 const point = z.object({ x: z.number(), y: z.number() });
 
-/** Only what sharing relies on; Excalidraw repairs the rest. */
-const element = z.looseObject({
-	id: z.string().min(1),
-	type: z.string(),
-	version: z.int().nonnegative(),
-	versionNonce: z.number(),
-	isDeleted: z.boolean(),
-});
+const number = z.number();
+const text = z.string();
+const pair = z.tuple([number, number]);
+const binding = z.looseObject({ elementId: text });
+
+/** The fields that Excalidraw takes as they are, and breaks on when they are wrong. */
+const FIELDS: Record<string, z.ZodType> = {
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	angle: number,
+	opacity: number,
+	strokeWidth: number,
+	roughness: number,
+	seed: number,
+	lineHeight: number,
+	baseHeight: number,
+	strokeColor: text,
+	backgroundColor: text,
+	fillStyle: text,
+	strokeStyle: text,
+	index: text,
+	frameId: text,
+	name: text,
+	containerId: text,
+	originalText: text,
+	textAlign: text,
+	verticalAlign: text,
+	fileId: text,
+	fontFamily: z.union([text, number]),
+	groupIds: z.array(text),
+	boundElements: z.array(z.object({ id: text, type: text })),
+	roundness: z.object({ type: number }),
+	customData: z.looseObject({}),
+	scale: pair,
+	crop: z.object({
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+		naturalWidth: number,
+		naturalHeight: number,
+	}),
+	startBinding: binding,
+	endBinding: binding,
+	fixedSegments: z.array(
+		z.object({ start: pair, end: pair, index: z.int().nonnegative() }),
+	),
+};
+
+/** Leaves out fields of the wrong kind, so that Excalidraw fills in its defaults. */
+const element = z
+	.looseObject({
+		id: text.min(1),
+		type: text,
+		version: z.int().nonnegative(),
+		versionNonce: number,
+		isDeleted: z.boolean(),
+	})
+	.transform((el) => {
+		for (const [name, type] of Object.entries(FIELDS))
+			if (el[name] !== null && !type.safeParse(el[name]).success) delete el[name];
+		return el;
+	});
 
 /** Room for the largest picture a canvas takes, written as text. */
 const MAX_FILE_LENGTH = 16 * 1024 * 1024;
@@ -75,7 +132,7 @@ export interface Wire {
 	/** Whether so much is waiting that a moving pointer is better left out. */
 	isBusy: () => boolean;
 	close: () => void;
-	onData?: (data: ArrayBuffer) => void;
+	onData?: (data: Uint8Array<ArrayBuffer>) => void;
 	onClose?: () => void;
 }
 
@@ -116,12 +173,12 @@ const seal = async (key: CryptoKey, message: Message) => {
 	return data;
 };
 
-const unseal = (key: CryptoKey, data: ArrayBuffer) =>
+const unseal = (key: CryptoKey, data: Uint8Array<ArrayBuffer>) =>
 	crypto.subtle
 		.decrypt(
-			{ name: "AES-GCM", iv: data.slice(0, IV_LENGTH) },
+			{ name: "AES-GCM", iv: data.subarray(0, IV_LENGTH) },
 			key,
-			data.slice(IV_LENGTH),
+			data.subarray(IV_LENGTH),
 		)
 		.catch(() => null);
 
@@ -153,7 +210,7 @@ export const openChannel = (
 		finish();
 	};
 
-	const receive = async (data: ArrayBuffer) => {
+	const receive = async (data: Uint8Array<ArrayBuffer>) => {
 		if (isClosed) return;
 		for (const key of known ? [known] : keys) {
 			const text = await unseal(key, data);

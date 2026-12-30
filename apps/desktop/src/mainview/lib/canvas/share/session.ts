@@ -347,7 +347,7 @@ export const createShareSession = ({
 		if (getShare()?.role === "owner") broadcast({ type: "end" });
 		run = null;
 		for (const { channel } of remotes.values()) channel.close();
-		if (closeRoom) setTimeout(closeRoom, 1_000);
+		closeRoom?.();
 		reset();
 		api.updateScene({ collaborators: new Map() });
 		store.setState({ share: null, following: null });
@@ -363,12 +363,12 @@ export const createShareSession = ({
 		broadcast({ type: "people", people });
 	};
 
-	const receiveGuest = (wire: Wire, editKey: CryptoKey, viewKey: CryptoKey) => {
+	const receiveGuest = (own: Run, wire: Wire, editKey: CryptoKey, viewKey: CryptoKey) => {
 		const id = crypto.randomUUID();
 		const hello = setTimeout(() => channel.close(), HELLO_TIMEOUT_MS);
 		const channel = openChannel(wire, [editKey, viewKey], {
 			onMessage: (message, key) => {
-				if (!run) return;
+				if (run !== own) return channel.close();
 				const guest = remotes.get(id);
 				if (guest) return takeUpdate(message, id, guest.canEdit);
 				if (message.type !== "hello") return;
@@ -383,15 +383,16 @@ export const createShareSession = ({
 					canEdit,
 					background: store.getState().background,
 				});
-				sendFiles(elements, channel.send);
 				channel.send({ type: "scene", elements });
 				remotes.set(id, { name: message.name, canEdit, channel });
 				announcePeople();
 				sendView(true);
+				// Last, as pictures can take a while.
+				sendFiles(elements, channel.send);
 			},
 			onClose: () => {
 				clearTimeout(hello);
-				if (remotes.delete(id) && run) announcePeople();
+				if (remotes.delete(id)) announcePeople();
 			},
 		});
 	};
@@ -411,7 +412,7 @@ export const createShareSession = ({
 				importKey(keys.view),
 			]);
 			const closeRoom = await transport.openRoom(room, (wire) => {
-				if (run === own) receiveGuest(wire, editKey, viewKey);
+				if (run === own) receiveGuest(own, wire, editKey, viewKey);
 				else wire.close();
 			});
 			if (run !== own) return closeRoom();

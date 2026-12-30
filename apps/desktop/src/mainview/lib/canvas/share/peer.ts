@@ -4,6 +4,8 @@ import type { Wire } from "./channel";
 
 const CONNECT_TIMEOUT_MS = 30_000;
 const RECONNECT_MS = 3_000;
+/** How long what is still on its way out gets before a connection is cut. */
+const CLOSE_MS = 10_000;
 const BUSY_BYTES = 256 * 1024;
 
 /** An error whose message is for the person using the app. */
@@ -14,13 +16,15 @@ const toWire = (connection: DataConnection, onClosed?: () => void): Wire => {
 		send: (data) => void connection.send(data),
 		isBusy: () => (connection.dataChannel?.bufferedAmount ?? 0) > BUSY_BYTES,
 		close: () => {
-			// Closing at once would drop what is still on its way out.
+			// The other side closes once it has everything.
 			connection.close({ flush: true });
-			onClosed?.();
+			setTimeout(() => connection.close(), CLOSE_MS);
 		},
 	};
 	connection.on("data", (data) => {
-		if (data instanceof ArrayBuffer) wire.onData?.(data);
+		// PeerJS sends long messages in parts, and hands those over as a Uint8Array.
+		if (data instanceof ArrayBuffer) wire.onData?.(new Uint8Array(data));
+		else if (data instanceof Uint8Array) wire.onData?.(new Uint8Array(data));
 	});
 	connection.on("close", () => {
 		wire.onClose?.();
@@ -82,7 +86,7 @@ export const openRoom = async (room: string, onWire: (wire: Wire) => void) => {
 	});
 	return () => {
 		isClosed = true;
-		peer.destroy();
+		setTimeout(() => peer.destroy(), CLOSE_MS);
 	};
 };
 

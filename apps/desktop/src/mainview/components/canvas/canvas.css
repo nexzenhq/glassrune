@@ -10,8 +10,9 @@
 	.welcome-screen-center {
 		display: none !important;
 	}
-	.scroll-back-to-content {
-		bottom: 8.5rem;
+	/* Messages, above our bars. */
+	.floating-status-stack {
+		bottom: 6.25rem;
 	}
 	.exc-region-column-right {
 		margin-top: var(--chrome-height);

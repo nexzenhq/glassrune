@@ -1,5 +1,5 @@
 import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import type { BinaryFiles, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("@/lib/native", () => ({ invoke: vi.fn(() => Promise.resolve()) }));
@@ -71,9 +71,9 @@ const open = async (text: string) => {
 		onBackground: () => {},
 		onReadable,
 	});
-	const change = (next: object[]) => {
+	const change = (next: object[], files: BinaryFiles = {}) => {
 		elements = next as unknown as typeof elements;
-		sync.handleChange({ elements, files: {}, background: "#ffffff", grid: false });
+		sync.handleChange({ elements, files, background: "#ffffff", grid: false });
 	};
 	return {
 		sync,
@@ -135,6 +135,18 @@ describe("an open board", () => {
 			shape("b", 90, 2),
 			unknown,
 		]);
+	});
+
+	test("saves a picture that comes in after its element", async () => {
+		const { change, sync, content } = await open(board([]));
+		const image = { ...shape("a"), type: "image", fileId: "pic" };
+		change([]);
+		change([image]);
+		sync.commit();
+		const file = { id: "pic", mimeType: "image/png", dataURL: "data:image/png;base64," };
+		change([image], { pic: file } as unknown as BinaryFiles);
+		sync.commit();
+		expect(read(content()).files).toEqual({ pic: file });
 	});
 
 	test("saves what was put on it as it opened", async () => {

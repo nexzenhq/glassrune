@@ -54,7 +54,7 @@ import {
 	toElementLink,
 	type CanvasSession,
 } from "@/lib/canvas/controller";
-import { libraryAdapter } from "@/lib/canvas/library";
+import { connectLibrary, libraryAdapter, syncLibrary } from "@/lib/canvas/library";
 import { createSitesManager, type UnderlaySite } from "@/lib/canvas/live";
 import {
 	canvasFiles,
@@ -238,6 +238,7 @@ function CanvasEditor({
 	const [sites, setSites] = useState<UnderlaySite[]>([]);
 	const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
 	useHandleLibrary({ excalidrawAPI: api, adapter: libraryAdapter });
+	useEffect(() => (api ? connectLibrary(api) : undefined), [api]);
 	const [isDragging, setIsDragging] = useState(false);
 	const interactiveId = useBoard((ui) => ui.interactiveId);
 	const nativeUi = useBoard((ui) => ui.nativeUi);
@@ -481,6 +482,9 @@ function CanvasEditor({
 					theme={isDark ? "dark" : "light"}
 					UIOptions={UI_OPTIONS}
 					fontProviders={FONT_PROVIDERS}
+					onLibraryChange={(items) => {
+						if (api) syncLibrary(api, items);
+					}}
 					libraryReturnUrl="glassrune://library/"
 					generateLinkForSelection={toElementLink}
 					validateEmbeddable={(link) =>

@@ -120,7 +120,7 @@ const toBase = (document: BoardDocument, elements: SceneElements): BoardBase => 
 
 const isChanged = (
 	{ document, versions, order }: BoardBase,
-	{ elements, background, grid }: BoardState,
+	{ elements, files, background, grid }: BoardState,
 ) => {
 	if (isGridOn(document) !== grid || backgroundOf(document) !== background) return true;
 	let idx = 0;
@@ -132,6 +132,9 @@ const isChanged = (
 			versions.get(el.id) !== versionKey(el)
 		)
 			return true;
+		// On a shared canvas a picture can come in after its element.
+		if (el.type === "image" && el.fileId && el.fileId !== PLACEHOLDER_FILE_ID)
+			if (el.fileId in files && !(el.fileId in (document.files ?? {}))) return true;
 		idx++;
 	}
 	return idx !== order.length;
