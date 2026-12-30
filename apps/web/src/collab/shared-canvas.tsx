@@ -1,6 +1,7 @@
 import "@excalidraw/excalidraw/index.css";
 import "./shared-canvas.css";
 import { useLayoutEffect, useRef, useState } from "react";
+import { useBlocker } from "@tanstack/react-router";
 import { createStore, useStore } from "zustand";
 import {
 	Excalidraw,
@@ -103,20 +104,27 @@ export default function SharedCanvas({
 		void session.join(address);
 
 		const onHide = () => document.hidden && session.flush();
-		// Once sharing ends, the only copy here is on this page.
-		const onLeave = (event: BeforeUnloadEvent) => {
-			const elements = api.getSceneElements();
-			if (store.getState().share || elements.length === 0) return;
-			if (getSceneVersion(elements) !== savedVersion.current) event.preventDefault();
-		};
 		document.addEventListener("visibilitychange", onHide);
-		window.addEventListener("beforeunload", onLeave);
 		return () => {
 			document.removeEventListener("visibilitychange", onHide);
-			window.removeEventListener("beforeunload", onLeave);
 			session.stop();
 		};
 	}, [api, address, name, store]);
+
+	/** While not connected, the only copy of new changes is on this page. */
+	const hasUnsaved = () => {
+		const elements = api?.getSceneElements() ?? [];
+		if (store.getState().share?.status === "live" || elements.length === 0) return false;
+		return getSceneVersion(elements) !== savedVersion.current;
+	};
+	useBlocker({
+		enableBeforeUnload: hasUnsaved,
+		// Never settles to stay here: `true` would reload the page after a change to its address.
+		shouldBlockFn: () =>
+			hasUnsaved() && !confirm("Leave this canvas without saving a copy?")
+				? new Promise<never>(() => {})
+				: false,
+	});
 
 	const joinAgain = () => {
 		setNotice("");
