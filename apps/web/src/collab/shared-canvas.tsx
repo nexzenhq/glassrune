@@ -109,7 +109,7 @@ export default function SharedCanvas({
 
 	/** While not connected, the only copy of new changes is on this page. */
 	const hasUnsaved = () => {
-		if (!api?.getSceneElements().length) return false;
+		if (!api || !hasCanvas) return false;
 		if (store.getState().share?.status === "live") return false;
 		return toCopy(api) !== savedCopy.current;
 	};
