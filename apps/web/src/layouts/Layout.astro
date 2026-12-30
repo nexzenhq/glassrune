@@ -10,8 +10,15 @@ interface Props {
 	title: string;
 	description?: string;
 	isIndexed?: boolean;
+	/** Fills the page with an app, without the menu and footer. */
+	isApp?: boolean;
 }
-const { title, description = siteDescription, isIndexed = true } = Astro.props;
+const {
+	title,
+	description = siteDescription,
+	isIndexed = true,
+	isApp = false,
+} = Astro.props;
 const url = new URL(Astro.url.pathname.replace(/(\/index)?\.html$/, ""), Astro.site).href;
 const image = new URL(ogImage.src, Astro.site).href;
 ---
@@ -48,10 +55,10 @@ const image = new URL(ogImage.src, Astro.site).href;
 		<Font cssVariable="--font-bricolage" preload />
 	</head>
 	<body class="flex min-h-svh flex-col">
-		<Nav />
+		{!isApp && <Nav />}
 		<main class="flex-1">
 			<slot />
 		</main>
-		<Footer />
+		{!isApp && <Footer />}
 	</body>
 </html>

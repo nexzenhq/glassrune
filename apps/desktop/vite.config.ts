@@ -3,7 +3,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { resolve } from "node:path";
-import { excalidraw } from "./scripts/vite-excalidraw";
+import { excalidraw } from "@glassrune/canvas-share/vite";
 import { electrobunViteAliases } from "./.hutch/devkit/api/config/electrobun-vite";
 
 export default defineConfig({

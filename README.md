@@ -30,7 +30,7 @@ A canvas is a plain `.excalidraw` file in your workspace, which other Excalidraw
 
 It has the tools of [excalidraw.com](https://excalidraw.com), including shape libraries, frames, Mermaid diagrams, charts from pasted tables, and PNG, SVG and clipboard export. Its AI features and the paid Excalidraw+ ones are left out.
 
-**Sharing.** The people button in the canvas bar makes a link to edit or only view the canvas with you. Others open it with "Join Shared Canvas" in their own Glassrune, and need your canvas to stay open. Computers connect to each other directly where they can. The public [PeerJS](https://peerjs.com) server introduces them, and relays the traffic when a direct connection is not possible. The drawing is encrypted with a key that is only in the link.
+**Sharing.** The people button in the canvas bar makes a link to edit or only view the canvas with you. Others open it in their browser, without installing anything, or in their own Glassrune. Your canvas has to stay open. Computers connect to each other directly where they can. The public [PeerJS](https://peerjs.com) server introduces them, and relays the traffic when a direct connection is not possible. The drawing is encrypted with a key that is only in the link.
 
 ## Google Drive sync
 

@@ -1,0 +1,20 @@
+/* A canvas from the app is often see-through, as it sits on glass there. */
+.shared-canvas {
+	background: #fff;
+}
+.shared-canvas:has(.excalidraw.theme--dark) {
+	background: #121212;
+}
+.shared-canvas-app-link {
+	align-self: center;
+	padding: 0.6rem 0.9rem;
+	border-radius: var(--border-radius-lg);
+	background: var(--island-bg-color);
+	color: var(--text-primary-color);
+	font-size: 0.8rem;
+	white-space: nowrap;
+}
+/* It would come back to this page without the key, so to no canvas. */
+.shared-canvas .library-menu-browse-button {
+	display: none;
+}

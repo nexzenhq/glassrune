@@ -30,8 +30,8 @@ const ShareForm = () => {
 		return (
 			<>
 				<p className="text-[13px] text-[var(--text-secondary)]">
-					Draw together with others who have Glassrune. The canvas goes straight between
-					your computers, encrypted, for as long as you keep it open.
+					Draw together with others, in Glassrune or in their browser. The canvas goes
+					straight between your computers, encrypted, for as long as you keep it open.
 				</p>
 				<ShareNameField />
 				<Button

@@ -3,14 +3,15 @@
 	"private": true,
 	"license": "GPL-3.0-only",
 	"workspaces": [
-		"apps/*"
+		"apps/*",
+		"packages/*"
 	],
 	"scripts": {
 		"dev": "cd apps/desktop && hutch run dev:hmr",
 		"build": "cd apps/desktop && hutch run build",
 		"dev:web": "bun run --cwd apps/web dev",
 		"build:web": "bun run --cwd apps/web build",
-		"verify": "bun run --filter './apps/*' verify",
+		"verify": "bun run --filter './*/*' verify",
 		"release:nightly": "bun apps/desktop/scripts/release.ts nightly",
 		"release:stable": "bun apps/desktop/scripts/release.ts stable"
 	}

@@ -17,14 +17,10 @@ import type {
 	ExcalidrawImperativeAPI,
 	ExcalidrawProps,
 	SocketId,
+	UserToFollow,
 } from "@excalidraw/excalidraw/types";
-import { showEditorNotice } from "@/components/editor-area/editor-notice-store";
-import { parseShareLink, toShareLink } from "@/lib/share-links";
-import { BLOCKED_TYPES } from "../../../../shared/board-file";
-import type { BoardStore } from "../board-store";
-import { PLACEHOLDER_FILE_ID } from "../media";
-import { toCustomData, toSite } from "../site-data";
 import {
+	BLOCKED_TYPES,
 	createKey,
 	createRoom,
 	importKey,
@@ -33,6 +29,7 @@ import {
 	type Message,
 	type Wire,
 } from "./channel";
+import { toShareLink, type ShareAddress } from "./links";
 
 const OWNER = "owner";
 const MAX_GUESTS = 20;
@@ -56,6 +53,19 @@ export interface ShareState {
 	links?: { edit: string; view: string };
 }
 
+/** What the canvas around it shows about sharing. */
+export interface ShareUi {
+	/** Set while the canvas is shared with others. */
+	share: ShareState | null;
+	/** Whose view this one follows. */
+	following: UserToFollow | null;
+	background: string;
+}
+interface ShareStore {
+	getState: () => ShareUi;
+	setState: (patch: Partial<ShareUi>) => void;
+}
+
 interface Remote {
 	name: string;
 	canEdit: boolean;
@@ -66,7 +76,7 @@ interface Run {
 	closeRoom?: () => void;
 }
 
-type SceneElement = OrderedExcalidrawElement;
+export type SceneElement = OrderedExcalidrawElement;
 type Seen = Pick<SceneElement, "version" | "versionNonce" | "isDeleted">;
 const isSame = (a: Seen, b: Seen) =>
 	a.version === b.version &&
@@ -78,22 +88,6 @@ const toSeen = ({ version, versionNonce, isDeleted }: Seen): Seen => ({
 	isDeleted,
 });
 
-/** Whether a website runs is up to the person at this computer, not to who shares it. */
-const withOwnSiteMode = (local: readonly SceneElement[]) => {
-	const own = new Map(local.map((el) => [el.id, el]));
-	return (el: SceneElement): SceneElement => {
-		const site = toSite(el);
-		if (!site) return el;
-		const known = own.get(el.id);
-		const ownSite = known && toSite(known);
-		const mode = ownSite?.url === site.url ? ownSite.mode : "auto";
-		return {
-			...el,
-			customData: { ...el.customData, ...toCustomData({ ...site, mode }) },
-		};
-	};
-};
-
 const messageOf = (cause: unknown) =>
 	cause instanceof Error ? cause.message : String(cause);
 
@@ -103,15 +97,26 @@ export const createShareSession = ({
 	transport,
 	getName,
 	setBackground,
+	adopt = () => (el) => el,
+	ownFileId,
 	onJoin,
+	onNotice,
+	copyNote,
 }: {
 	api: ExcalidrawImperativeAPI;
-	store: BoardStore;
+	store: ShareStore;
 	transport: Transport;
 	getName: () => string;
 	setBackground: (color: string) => void;
+	/** Changes what others send before it is shown here. */
+	adopt?: (local: readonly SceneElement[]) => (el: SceneElement) => SceneElement;
+	/** A picture that only means something on this computer. */
+	ownFileId?: string;
 	/** Called once the shared canvas shows. */
 	onJoin: () => void;
+	onNotice: (text: string) => void;
+	/** Tells a guest where their copy is once sharing ends. */
+	copyNote: string;
 }) => {
 	/** Who this computer talks to: the guests, or only the owner. */
 	const remotes = new Map<string, Remote>();
@@ -147,7 +152,7 @@ export const createShareSession = ({
 		for (const el of elements) {
 			if (el.type !== "image" || el.isDeleted || !el.fileId) continue;
 			const file = files[el.fileId];
-			if (!file || el.fileId === PLACEHOLDER_FILE_ID) continue;
+			if (!file || el.fileId === ownFileId) continue;
 			const { id, mimeType, dataURL, created } = file;
 			send({ type: "file", file: { id, mimeType, dataURL, created } });
 		}
@@ -274,7 +279,7 @@ export const createShareSession = ({
 				typeof restoreElements
 			>[0],
 			null,
-		).map(withOwnSiteMode(local)) as RemoteExcalidrawElement[];
+		).map(adopt(local)) as RemoteExcalidrawElement[];
 		const merged = reconcileElements(local, remote, api.getAppState());
 		const byId = new Map(merged.map((el) => [el.id, el]));
 		for (const el of remote) {
@@ -367,7 +372,7 @@ export const createShareSession = ({
 		reset();
 		api.updateScene({ collaborators: new Map() });
 		store.setState({ share: null, following: null });
-		if (notice) showEditorNotice(notice);
+		if (notice) onNotice(notice);
 	};
 
 	const announcePeople = () => {
@@ -462,7 +467,7 @@ export const createShareSession = ({
 				onMessage: (message) => {
 					if (run !== own) return channel.close();
 					if (message.type === "end")
-						return stop("The canvas isn't shared anymore. Your copy stays in this file.");
+						return stop(`The canvas isn't shared anymore. ${copyNote}`);
 					if (message.type === "welcome") {
 						clearTimeout(hello);
 						isWelcome = true;
@@ -492,9 +497,8 @@ export const createShareSession = ({
 		});
 	};
 
-	const join = async (link: string) => {
-		const address = parseShareLink(link);
-		if (!address || run) return;
+	const join = async (address: ShareAddress) => {
+		if (run) return;
 		const own: Run = {};
 		run = own;
 		store.setState({
@@ -515,14 +519,15 @@ export const createShareSession = ({
 			patchShare({ status: "connecting" });
 			await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
 		}
-		if (run === own)
-			stop(hasJoined ? `${failure} Your copy stays in this file.` : failure);
+		if (run === own) stop(hasJoined ? `${failure} ${copyNote}` : failure);
 	};
 
 	return {
 		start,
 		join,
 		stop: () => stop(),
+		/** Sends what still waits its turn. */
+		flush: sendScene,
 		handleChange: () => {
 			if (!run) return;
 			queueScene();

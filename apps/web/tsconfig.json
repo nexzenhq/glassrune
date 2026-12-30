@@ -4,6 +4,9 @@
 	"exclude": ["dist"],
 	"compilerOptions": {
 		"types": ["bun"],
+		"jsx": "react-jsx",
+		// Excalidraw takes `undefined` for props left out.
+		"exactOptionalPropertyTypes": false,
 		"paths": { "@/*": ["./src/*"] }
 	}
 }

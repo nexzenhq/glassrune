@@ -35,18 +35,17 @@ vi.mock("@excalidraw/excalidraw", () => ({
 }));
 
 import { createBoardStore } from "../src/mainview/lib/canvas/board-store";
+import { withOwnSiteMode } from "../src/mainview/lib/canvas/site-data";
 import {
 	importKey,
 	openChannel,
 	createKey,
+	createRoom,
 	type Message,
 	type Wire,
-} from "../src/mainview/lib/canvas/share/channel";
-import {
-	createShareSession,
-	type Transport,
-} from "../src/mainview/lib/canvas/share/session";
-import { parseShareLink } from "../src/mainview/lib/share-links";
+} from "@glassrune/canvas-share/channel";
+import { createShareSession, type Transport } from "@glassrune/canvas-share/session";
+import { parseShareLink, toAppLink, toShareLink } from "@glassrune/canvas-share/links";
 
 /** Two ends of a connection inside this test. */
 const createWires = () => {
@@ -105,10 +104,14 @@ const createPerson = (name: string, start: ReturnType<typeof shape>[] = []) => {
 		transport,
 		getName: () => name,
 		setBackground: (background) => store.setState({ background }),
+		adopt: withOwnSiteMode,
 		onJoin: () => {},
+		onNotice: () => {},
+		copyNote: "",
 	});
 	return {
 		...session,
+		join: (link: string) => session.join(parseShareLink(link)!),
 		store,
 		/** What this person draws or changes. */
 		draw: (...next: object[]) => {
@@ -264,4 +267,12 @@ test("a website runs only where someone chose to run it", async () => {
 	guest.draw(site(3, "live", "https://other.example/"));
 	await vi.waitFor(() => expect(owner.has()).toEqual(["s3"]));
 	expect(modeOf(owner)).toBe("auto");
+});
+
+test("web and app links hold the same address, and only the key follows the #", () => {
+	const address = { room: createRoom(), key: createKey() };
+	expect(new URL(toShareLink(address)).pathname).toBe(`/collab/${address.room}`);
+	for (const link of [toShareLink(address), toAppLink(address)])
+		expect(parseShareLink(` ${link}\n`)).toEqual(address);
+	expect(parseShareLink(toShareLink({ ...address, key: "short" }))).toBeNull();
 });

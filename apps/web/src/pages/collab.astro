@@ -1,0 +1,18 @@
+---
+import Layout from "@/layouts/Layout.astro";
+---
+
+<Layout
+	title="Shared canvas - Glassrune"
+	description="Draw together on a canvas shared from Glassrune."
+	isIndexed={false}
+	isApp
+>
+	<div id="collab" class="h-svh"></div>
+	<noscript>
+		<p class="page py-36">A shared canvas needs JavaScript.</p>
+	</noscript>
+</Layout>
+<script>
+	import "@/collab/main";
+</script>
