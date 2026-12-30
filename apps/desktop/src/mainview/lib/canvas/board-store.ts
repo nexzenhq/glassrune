@@ -3,11 +3,12 @@ import { createContext, use } from "react";
 import { create, createStore, useStore, type StoreApi } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import type { AppState } from "@excalidraw/excalidraw/types";
+import type { AppState, UserToFollow } from "@excalidraw/excalidraw/types";
 import type { BoardLibrary } from "../../../shared/rpc";
-import type { CanvasHistoryState } from "./bridge";
+import type { CanvasHistoryState, CanvasToggles } from "./bridge";
 import type { CanvasSession } from "./controller";
 import { PLACEHOLDER_FILE_ID } from "./media";
+import type { ShareState } from "./share/session";
 import { toSite, type SiteData } from "./site-data";
 
 export type SiteStatus = "loading" | "loaded" | "reloading" | "failed";
@@ -17,6 +18,7 @@ export type Point = { clientX: number; clientY: number };
 
 export const CANVAS_TOOLS = [
 	"selection",
+	"lasso",
 	"hand",
 	"rectangle",
 	"diamond",
@@ -24,9 +26,15 @@ export const CANVAS_TOOLS = [
 	"arrow",
 	"line",
 	"freedraw",
+	"autoshape",
 	"text",
+	"stickynote",
+	"image",
+	"embeddable",
 	"eraser",
 	"frame",
+	"laser",
+	"bucketfill",
 ] as const;
 export type CanvasTool = (typeof CANVAS_TOOLS)[number];
 
@@ -37,10 +45,11 @@ const DRAWING_TOOLS = new Set([
 	"arrow",
 	"line",
 	"freedraw",
+	"autoshape",
 	"text",
+	"stickynote",
+	"bucketfill",
 ]);
-type Linear = Extract<ExcalidrawElement, { type: "arrow" | "line" }>;
-type TextEl = Extract<ExcalidrawElement, { type: "text" }>;
 
 export interface CanvasSelection {
 	ids: string[];
@@ -119,43 +128,23 @@ export const describeUi = (
 		selectedTypes.length > 0 ? selectedTypes : DRAWING_TOOLS.has(tool) ? [tool] : [];
 	if (types.length === 0) return { selection, style: null };
 
-	let drawn: ExcalidrawElement | undefined;
-	let shape: ExcalidrawElement | undefined;
-	let text: TextEl | undefined;
-	let linear: Linear | undefined;
-	for (const el of styled) {
-		if (!drawn && DRAWING_TOOLS.has(el.type)) drawn = el;
-		if (!shape && el.type !== "text") shape = el;
-		if (!text && el.type === "text") text = el;
-		if (!linear && (el.type === "arrow" || el.type === "line")) linear = el;
-	}
-	drawn ??= styled[0];
-	shape ??= drawn;
-	const elbowed = linear !== undefined && "elbowed" in linear && linear.elbowed === true;
+	const drawn = styled.find((el) => DRAWING_TOOLS.has(el.type)) ?? styled[0];
+	const shape = styled.find((el) => el.type !== "text") ?? drawn;
+	const isNote = tool === "stickynote";
 	return {
 		selection,
 		style: {
 			types,
-			strokeColor: drawn?.strokeColor ?? appState.currentItemStrokeColor,
-			backgroundColor: shape?.backgroundColor ?? appState.currentItemBackgroundColor,
-			fillStyle: shape?.fillStyle ?? appState.currentItemFillStyle,
-			strokeWidth: shape?.strokeWidth ?? appState.currentItemStrokeWidth,
-			strokeStyle: shape?.strokeStyle ?? appState.currentItemStrokeStyle,
-			roughness: shape?.roughness ?? appState.currentItemRoughness,
-			round: shape ? shape.roundness !== null : appState.currentItemRoundness === "round",
-			opacity: styled[0]?.opacity ?? appState.currentItemOpacity,
-			fontFamily: text?.fontFamily ?? appState.currentItemFontFamily,
-			fontSize: text?.fontSize ?? appState.currentItemFontSize,
-			textAlign: text?.textAlign ?? appState.currentItemTextAlign,
-			arrowType: linear
-				? elbowed
-					? ("elbow" as const)
-					: linear.roundness
-						? ("round" as const)
-						: ("sharp" as const)
-				: appState.currentItemArrowType,
-			startArrowhead: linear ? linear.startArrowhead : appState.currentItemStartArrowhead,
-			endArrowhead: linear ? linear.endArrowhead : appState.currentItemEndArrowhead,
+			strokeColor:
+				drawn?.strokeColor ??
+				(isNote
+					? appState.currentItemStickynoteStrokeColor
+					: appState.currentItemStrokeColor),
+			backgroundColor:
+				shape?.backgroundColor ??
+				(isNote
+					? appState.currentItemStickynoteBackgroundColor
+					: appState.currentItemBackgroundColor),
 		},
 	};
 };
@@ -166,8 +155,17 @@ export interface BoardUi {
 	nativeUi: boolean;
 	tool: string;
 	toolLocked: boolean;
+	penMode: boolean;
 	zoom: number;
-	grid: boolean;
+	toggles: Partial<CanvasToggles>;
+	/** The style picker opened by its shortcut (S, G or Shift+F). */
+	popup: string;
+	exportOpen: boolean;
+	shareOpen: boolean;
+	/** Set while this board is shared with others. */
+	share: ShareState | null;
+	/** Whose view this one follows. */
+	following: UserToFollow | null;
 	empty: boolean;
 	background: string;
 	history: CanvasHistoryState;
@@ -184,8 +182,14 @@ export const createBoardStore = (background: string) =>
 		nativeUi: false,
 		tool: "selection",
 		toolLocked: false,
+		penMode: false,
 		zoom: 1,
-		grid: false,
+		toggles: {},
+		popup: "",
+		exportOpen: false,
+		shareOpen: false,
+		share: null,
+		following: null,
 		empty: false,
 		background,
 		history: { canUndo: false, canRedo: false },
@@ -245,11 +249,13 @@ export const syncBoard = (store: BoardStore, next: Partial<BoardUi>) => {
 };
 
 export const BoardContext = createContext<BoardStore | null>(null);
-export const useBoard = <T>(select: (board: BoardUi) => T) => {
+export const useBoardStore = () => {
 	const store = use(BoardContext);
-	if (!store) throw new Error("useBoard needs a BoardContext.");
-	return useStore(store, select);
+	if (!store) throw new Error("A board component needs a BoardContext.");
+	return store;
 };
+export const useBoard = <T>(select: (board: BoardUi) => T) =>
+	useStore(useBoardStore(), select);
 
 export const useCanvasPrefs = create(
 	persist(() => ({ live: false as boolean, trayOpen: false as boolean }), {

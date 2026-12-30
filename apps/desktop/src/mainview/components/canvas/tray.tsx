@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceRoot } from "@/hooks/use-workspace";
 import { useBoard, useCanvasPrefs } from "@/lib/canvas/board-store";
-import { pickImages, setCanvasDrag, type LibraryItem } from "@/lib/canvas/media";
+import { setCanvasDrag, type LibraryItem } from "@/lib/canvas/media";
 import { readBoardLibrary } from "@/lib/ipc";
 import { convertFileSrc } from "@/lib/native";
 import { getRelativePath } from "@/lib/paths";
@@ -95,7 +95,7 @@ const TrayPanel = ({ root }: { root: string }) => {
 				<BarButton
 					label="Choose images from your computer (9)"
 					icon={ImageAdd01Icon}
-					onClick={() => void pickImages().then((files) => controller?.addImages(files))}
+					onClick={() => controller?.setTool("image")}
 				/>
 				<BarButton
 					label="Close the tray"

@@ -24,6 +24,8 @@ apps/desktop/src/mainview/lib/canvas is adapted from Moodmark by Nexzen
 (https://github.com/nexzenhq/moodmark), also licensed under the GNU General
 Public License v3.0. It is built on Excalidraw
 (https://github.com/excalidraw/excalidraw), which is under the MIT License.
+Canvas sharing uses PeerJS (https://github.com/peers/peerjs), also under the MIT
+License.
 
 The look of the website in apps/web is adapted from the Wappy site by Nexzen
 (https://github.com/nexzenhq/wappy), also licensed under the GNU General Public

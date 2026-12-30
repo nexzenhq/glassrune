@@ -11,6 +11,7 @@ import Electrobun, {
 } from "electrobun/main";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { APP_SCHEME } from "../shared/app-scheme";
 import { releaseChannelOf, type ReleaseChannel } from "../shared/release";
 import type {
 	AppRPC,
@@ -313,8 +314,15 @@ function openPayloadInNewWindow(payload: PendingOpenPayload) {
 }
 
 /** Writer's `RunEvent::Opened`: Finder double-click, drag to the Dock icon,
- *  `open -a Glassrune <path>` and the `glassrune` CLI. */
+ *  `open -a Glassrune <path>` and the `glassrune` CLI. Also `glassrune://` links. */
 function handleOpenUrl(url: string) {
+	if (url.startsWith(APP_SCHEME)) {
+		const entry = focusedWindow() ?? windows.main();
+		if (!entry) return;
+		queueOpenEvent(entry, { workspace: null, file: null, link: url });
+		revealWindow(entry);
+		return;
+	}
 	const path = fileUrlToPath(url);
 	const payload = path ? resolvePath(path) : null;
 	if (!payload) return;

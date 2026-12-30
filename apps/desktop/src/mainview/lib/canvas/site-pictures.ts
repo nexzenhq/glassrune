@@ -5,10 +5,9 @@
  */
 import { create } from "zustand";
 import type { SiteData } from "./site-data";
+import { getIdbStore, idb } from "./storage";
 
 type ShownPage = Pick<SiteData, "url" | "siteWidth">;
-const DB_NAME = "glassrune-canvas";
-const STORE_NAME = "site-pictures";
 const MAX_PICTURES = 100;
 const MAX_BYTES = 20 * 1024 * 1024;
 
@@ -50,29 +49,6 @@ export const base64ToBlob = (base64: string, type: string) => {
 	return new Blob([bytes], { type });
 };
 
-const idb = <T>(req: IDBRequest<T>) =>
-	new Promise<T>((res, rej) => {
-		req.onsuccess = () => res(req.result);
-		req.onerror = () => rej(req.error);
-	});
-
-let database: Promise<IDBDatabase> | undefined;
-const getStore = async (mode: IDBTransactionMode) => {
-	database ??= new Promise((res, rej) => {
-		const req = indexedDB.open(DB_NAME, 1);
-		req.onupgradeneeded = () =>
-			req.result
-				.createObjectStore(STORE_NAME, { keyPath: "id" })
-				.createIndex("takenAt", "takenAt");
-		req.onsuccess = () => res(req.result);
-		req.onerror = () => {
-			database = undefined;
-			rej(req.error);
-		};
-	});
-	return (await database).transaction(STORE_NAME, mode).objectStore(STORE_NAME);
-};
-
 const revoke = (src?: string) => {
 	if (src?.startsWith("blob:")) URL.revokeObjectURL(src);
 };
@@ -88,7 +64,7 @@ export const acquireSitePictures = async (ids: readonly string[]) => {
 	}
 	if (toLoad.length === 0) return;
 	try {
-		const store = await getStore("readonly");
+		const store = await getIdbStore("site-pictures", "readonly");
 		const found = await Promise.all(
 			toLoad.map((id) => idb<StoredPicture | undefined>(store.get(id))),
 		);
@@ -161,14 +137,14 @@ export const saveSitePicture = async (
 				},
 			});
 		}
-		const store = await getStore("readwrite");
+		const store = await getIdbStore("site-pictures", "readwrite");
 		await idb(store.put(record));
 		// Batch eviction checks every 5 saves; use a fresh transaction for deletes after awaiting
 		// so WebKit never auto-commits the readwrite transaction across a promise hop.
 		if (++writesSincePrune < 5) return;
 		writesSincePrune = 0;
 		const all = await idb<StoredPicture[]>(
-			(await getStore("readonly")).index("takenAt").getAll(),
+			(await getIdbStore("site-pictures", "readonly")).index("takenAt").getAll(),
 		);
 		let totalBytes = all.reduce(
 			(sum, r) => sum + (r.bytes ?? r.blob?.size ?? r.src?.length ?? 0),
@@ -183,7 +159,7 @@ export const saveSitePicture = async (
 			totalBytes -= item.bytes ?? item.blob?.size ?? item.src?.length ?? 0;
 		}
 		if (evict.length > 0) {
-			const tx = await getStore("readwrite");
+			const tx = await getIdbStore("site-pictures", "readwrite");
 			for (const id of evict) tx.delete(id);
 		}
 	} catch (cause) {

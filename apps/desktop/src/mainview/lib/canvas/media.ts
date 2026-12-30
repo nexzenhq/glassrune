@@ -1,9 +1,13 @@
 /**
  * Image encoding, binary file helpers, workspace/web/clipboard intake,
- * Excalidraw element builders, drag/transfer parsing, and PNG export.
+ * Excalidraw element builders, drag/transfer parsing, and export.
  */
-import { convertToExcalidrawElements, exportToBlob } from "@excalidraw/excalidraw";
-import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/transform";
+import {
+	convertToExcalidrawElements,
+	exportScene,
+	loadFromBlob,
+} from "@excalidraw/excalidraw";
+import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/element/transform";
 import type {
 	ExcalidrawElement,
 	FileId,
@@ -12,9 +16,10 @@ import type {
 } from "@excalidraw/excalidraw/element/types";
 import type { BinaryFileData, BinaryFiles } from "@excalidraw/excalidraw/types";
 import { fetchImage } from "@/lib/ipc";
+import { BLOCKED_TYPES, isBoardPath } from "../../../shared/board-file";
 import { convertFileSrc } from "@/lib/native";
 import { getRelativeLink } from "@/lib/paths";
-import { boundsOf, newMediaSize, newSiteSize, type Box, type BoxSize } from "./layout";
+import { newMediaSize, newSiteSize, type Box, type BoxSize } from "./layout";
 import {
 	DEFAULT_SITE_WIDTH,
 	EMBED_PROPS,
@@ -182,6 +187,14 @@ export const hasDroppable = (types: readonly string[]) =>
 export const imageFiles = (data: DataTransfer | null) =>
 	[...(data?.files ?? [])].filter((file) => file.type.startsWith("image/"));
 
+export const canvasFiles = (data: DataTransfer) =>
+	[...data.files].filter(
+		({ type, name }) =>
+			type.startsWith("image/") ||
+			isBoardPath(name) ||
+			name.toLowerCase().endsWith(LIBRARY_EXTENSION),
+	);
+
 const isDataOrWebImage = (url: string) => /^(?:https?:|data:image\/)/i.test(url);
 
 export const droppedUrl = (data: DataTransfer) => {
@@ -202,11 +215,13 @@ export const droppedUrl = (data: DataTransfer) => {
 	return listed && (!image || IMAGE_EXTENSION.test(listed)) ? listed : image;
 };
 
-export const pickImages = () =>
+export const LIBRARY_EXTENSION = ".excalidrawlib";
+
+export const pickFiles = (accept: string) =>
 	new Promise<File[]>((resolve) => {
 		const input = document.createElement("input");
 		input.type = "file";
-		input.accept = "image/*";
+		input.accept = accept;
 		input.multiple = true;
 		input.onchange = () => resolve([...(input.files ?? [])]);
 		input.oncancel = () => resolve([]);
@@ -411,7 +426,7 @@ export const toElements = (items: readonly NewItem[], boxes: readonly Box[]) =>
 		el.type === "rectangle" && toSiteData(el.customData) ? { ...el, ...EMBED_PROPS } : el,
 	) as OrderedExcalidrawElement[];
 
-// PNG export
+// Export
 
 const drawSiteForExport = async (
 	el: ExcalidrawElement,
@@ -457,56 +472,113 @@ const drawSiteForExport = async (
 	return canvas.convertToBlob({ type: "image/jpeg", quality: 0.9 });
 };
 
-export const renderPng = async ({
+/** Site pictures of an export, told from pictures of the board by their file id. */
+const EXPORT_PREFIX = "export-";
+/** Beyond this, an export is made smaller to stay within what a canvas can hold. */
+const MAX_EXPORT_SIDE = 16_000;
+const MAX_EXPORT_AREA = 100_000_000;
+
+export interface ExportOptions {
+	type: "png" | "svg";
+	scale: number;
+	withBackground: boolean;
+	dark: boolean;
+	/** Keeps the board inside the picture, so it can be opened and edited again. */
+	embedScene: boolean;
+	/** Only for a preview: the longest side in pixels. */
+	maxSide?: number;
+}
+
+/** The board in a board file, or kept inside an exported picture; else `null`. */
+export const readScene = async (blob: Blob) => {
+	const name = blob instanceof File ? blob.name : "";
+	if (blob.type !== "image/png" && blob.type !== "image/svg+xml" && !isBoardPath(name))
+		return null;
+	try {
+		const { elements, files } = await loadFromBlob(blob, null, null);
+		return {
+			files,
+			elements: elements.flatMap((el): ExcalidrawElement[] => {
+				if (BLOCKED_TYPES.has(el.type)) return [];
+				const site = toSiteData(el.customData);
+				// Undoes what `renderExport` does to a site.
+				return el.type === "image" && el.fileId?.startsWith(EXPORT_PREFIX) && site
+					? [{ ...el, ...EMBED_PROPS, link: toLink(site.url) } as ExcalidrawElement]
+					: [el];
+			}),
+		};
+	} catch {
+		return null;
+	}
+};
+
+/** Draws a board with a picture in place of every site. */
+export const renderExport = async ({
 	elements,
 	files,
 	background,
+	type,
+	scale,
+	withBackground,
 	dark,
-}: {
+	embedScene,
+	maxSide,
+}: ExportOptions & {
 	elements: readonly NonDeleted<ExcalidrawElement>[];
 	files: BinaryFiles;
 	background: string;
-	dark: boolean;
-}) => {
+}): Promise<Blob> => {
 	const pictures: BinaryFiles = { ...files };
-	const drawn: NonDeleted<ExcalidrawElement>[] = [];
-	for (const el of elements) {
-		const data = toSite(el);
-		if (!data) {
-			drawn.push(el);
-			continue;
-		}
-		const fileId = `export-${el.id}` as FileId;
-		pictures[fileId] = await toBinaryFile(
-			await drawSiteForExport(el, data, dark),
-			"image/jpeg",
-			fileId,
-		);
-		drawn.push({
-			...el,
-			type: "image",
-			fileId,
-			status: "saved",
-			scale: [1, 1],
-			crop: null,
-			roundness: null,
-		});
-	}
-	const bounds = boundsOf(drawn);
-	const longest = bounds ? Math.max(bounds.width, bounds.height) : 0;
-	return exportToBlob({
+	const drawn = await Promise.all(
+		elements.map(async (el): Promise<NonDeleted<ExcalidrawElement>> => {
+			const data = toSite(el);
+			if (!data) return el;
+			const fileId = `${EXPORT_PREFIX}${el.id}` as FileId;
+			pictures[fileId] = await toBinaryFile(
+				await drawSiteForExport(el, data, dark),
+				"image/jpeg",
+				fileId,
+			);
+			return {
+				...el,
+				type: "image",
+				fileId,
+				status: "saved",
+				scale: [1, 1],
+				crop: null,
+				roundness: null,
+			};
+		}),
+	);
+	const data = {
 		elements: drawn,
 		files: pictures,
-		mimeType: "image/png",
-		exportPadding: 24,
-		appState: {
-			exportBackground: background !== "transparent",
-			viewBackgroundColor: background,
-			exportWithDarkMode: dark,
-		},
-		getDimensions: (w: number, h: number) => {
-			const scale = Math.min(2, 8192 / Math.max(w, h, longest, 1));
-			return { width: w * scale, height: h * scale, scale };
+		appState: { viewBackgroundColor: background },
+	};
+	const config = {
+		padding: 24,
+		theme: dark ? ("dark" as const) : ("light" as const),
+		canvasBackgroundColor:
+			withBackground && background !== "transparent" ? background : (false as const),
+		embedScene,
+	};
+	if (type === "svg") {
+		const svg = await exportScene({ type, data, config: { ...config, scale } });
+		return new Blob([svg.outerHTML.replaceAll("&nbsp;", "\u00a0")], {
+			type: "image/svg+xml",
+		});
+	}
+	return exportScene({
+		type,
+		data,
+		config: {
+			...config,
+			scale: (width, height) =>
+				Math.min(
+					scale,
+					(maxSide ?? MAX_EXPORT_SIDE) / Math.max(width, height),
+					Math.sqrt(MAX_EXPORT_AREA / (width * height)),
+				),
 		},
 	});
 };

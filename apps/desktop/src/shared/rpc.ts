@@ -82,6 +82,8 @@ export interface RecentFile {
 export interface PendingOpenPayload {
 	workspace: string | null;
 	file: string | null;
+	/** A `glassrune://` link, on its own. */
+	link?: string;
 }
 
 /** `commands/shell_install.rs::CliInstallStatus` (serde camelCase). */

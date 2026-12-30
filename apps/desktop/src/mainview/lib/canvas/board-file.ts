@@ -13,7 +13,7 @@ import type {
 import { showEditorNotice } from "@/components/editor-area/editor-notice-store";
 import { registerPendingEdits } from "@/lib/pending-edits";
 import { useEditorStore } from "@/stores/editor-store";
-import { EMPTY_BOARD } from "../../../shared/board-file";
+import { BLOCKED_TYPES, EMPTY_BOARD } from "../../../shared/board-file";
 import { PLACEHOLDER_FILE_ID } from "./media";
 import { toAdoptedData } from "./site-data";
 
@@ -74,28 +74,11 @@ export const parseBoard = (content: string): BoardDocument | null => {
 	}
 };
 
-/** Maps newer Excalidraw types (e.g. stickynote) so 0.18.1 doesn't drop them. */
-export const toKnownElements = (elements: readonly RawElement[]): RawElement[] =>
-	elements.map((el) => {
-		if (el.type === "stickynote") {
-			const { baseHeight: _, ...rest } = el;
-			return { ...rest, type: "rectangle", fillStyle: "solid" };
-		}
-		if (el.type === "text" && "baseFontSize" in el) {
-			const { baseFontSize: _, ...rest } = el;
-			return rest;
-		}
-		return el;
-	});
-
-/** Not offered on a board, and unsafe from a file. Untouched in the file on save. */
-const BLOCKED_TYPES = new Set(["iframe", "magicframe"]);
-
 export const toSceneElements = (elements: readonly RawElement[]) =>
 	restoreElements(
-		toKnownElements(elements).filter(
-			({ type }) => !BLOCKED_TYPES.has(type),
-		) as unknown as Parameters<typeof restoreElements>[0],
+		elements.filter(({ type }) => !BLOCKED_TYPES.has(type)) as unknown as Parameters<
+			typeof restoreElements
+		>[0],
 		null,
 		{ repairBindings: true },
 	).map((el) => {

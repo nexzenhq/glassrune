@@ -42,6 +42,7 @@ import { detectPlatform } from "@/lib/platform";
 import * as tauri from "@/lib/ipc";
 import type { RecentFile } from "@/lib/ipc";
 import { createBoard } from "@/lib/boards";
+import { useJoinDialog } from "@/lib/share-links";
 import { showEditorNotice } from "@/components/editor-area/editor-notice-store";
 import { isBoardPath } from "../../../shared/board-file";
 
@@ -169,6 +170,15 @@ export function CommandPalette() {
 			label: "Create New Canvas",
 			description: "Command",
 			run: () => void handleCreateBoard(createBaseDir),
+		},
+		root && {
+			id: "join-canvas",
+			label: "Join Shared Canvas",
+			description: "Command",
+			run: () => {
+				close();
+				useJoinDialog.setState({ link: "" });
+			},
 		},
 		root &&
 			activeFilePath && {

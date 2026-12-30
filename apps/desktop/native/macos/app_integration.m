@@ -128,20 +128,22 @@ static NSMutableDictionary<NSString *, NSValue *> *gOriginalImps = nil;
 // In site_views.m.
 extern bool glassrune_page_takes_images(id page);
 
-static BOOL isImageFile(NSURL *url) {
+/// Images, and shape libraries for a board.
+static BOOL isForBoard(NSURL *url) {
+  if ([url.pathExtension.lowercaseString isEqualToString:@"excalidrawlib"]) return YES;
   UTType *type = [UTType typeWithFilenameExtension:url.pathExtension];
   return [type conformsToType:UTTypeImage];
 }
 
 /// The dropped files the app opens. Empty when the page takes the drop itself:
-/// text, or images onto a board.
+/// text, or images and shape libraries onto a board.
 static NSArray<NSURL *> *droppedFileURLs(id page, id<NSDraggingInfo> info) {
   NSArray<NSURL *> *urls = [info.draggingPasteboard
       readObjectsForClasses:@[ NSURL.class ]
                     options:@{NSPasteboardURLReadingFileURLsOnlyKey : @YES}];
   if (!glassrune_page_takes_images(page)) return urls;
   for (NSURL *url in urls) {
-    if (!isImageFile(url)) return urls;
+    if (!isForBoard(url)) return urls;
   }
   return @[];
 }

@@ -28,6 +28,8 @@ export default {
 			{ ext: ["md", "markdown"], name: "Markdown Document", role: "Editor" },
 			{ ext: ["excalidraw"], name: "Excalidraw Canvas", role: "Editor" },
 		],
+		// Links to shared canvases, and shape libraries picked in the browser. macOS only.
+		urlSchemes: ["glassrune"],
 	},
 	release: {
 		baseUrl: releaseUrl,

@@ -4,6 +4,7 @@ import { useWorkspaceStore } from "@/stores/workspace-store";
 import { useEditorStore } from "@/stores/editor-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { mark } from "@/lib/startup-metrics";
+import { openAppLink } from "@/lib/share-links";
 import type { PendingOpenPayload } from "@/lib/ipc";
 import type { FileContent } from "@/types/fs";
 import * as tauri from "@/lib/ipc";
@@ -24,6 +25,10 @@ export async function openStandaloneFile(
  *  window and `false` when it was delegated to another window, so the caller
  *  knows whether this window is the one to bring forward. */
 export async function handleOpenPayload(payload: PendingOpenPayload): Promise<boolean> {
+	if (payload.link) {
+		openAppLink(payload.link);
+		return true;
+	}
 	const workspaceState = useWorkspaceStore.getState();
 	const current = workspaceState.root;
 

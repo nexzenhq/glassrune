@@ -7,6 +7,7 @@ import {
 	PaletteIcon,
 	PencilEdit01Icon,
 	TagsIcon,
+	UserMultipleIcon,
 } from "@hugeicons/core-free-icons";
 import { showEditorNotice } from "@/components/editor-area/editor-notice-store";
 import { duplicateFile } from "@/components/sidebar/duplicate-file";
@@ -31,6 +32,7 @@ import { useBoard, type LibraryNote } from "@/lib/canvas/board-store";
 import { fileExists, readBoardLibrary } from "@/lib/ipc";
 import { getFileStem, getParentDir } from "@/lib/paths";
 import { flushSaves } from "@/lib/save";
+import { useJoinDialog } from "@/lib/share-links";
 import { cn } from "@/lib/utils";
 import type { BoardLibrary } from "../../../shared/rpc";
 import { BOARD_EXTENSION, isBoardPath } from "../../../shared/board-file";
@@ -59,6 +61,8 @@ export function BoardMenu() {
 	const root = useWorkspaceRoot();
 	const path = useActiveFilePath() ?? "";
 	const controller = useBoard((b) => b.controller);
+	const isRequested = useBoard((b) => b.popup === "canvasBackground");
+	const [isOpen, setIsOpen] = useState(false);
 	const returnFocus = useReturnFocus();
 	const [library, setLibrary] = useState<BoardLibrary>();
 	const refreshDirectory = useRefreshDirectory();
@@ -110,7 +114,10 @@ export function BoardMenu() {
 
 	return (
 		<Menu
+			open={isOpen || isRequested}
 			onOpenChange={(open) => {
+				setIsOpen(open);
+				if (!open) controller?.closePopup();
 				if (!open) setLibrary(undefined);
 				else if (root)
 					tryTo("list the canvases", async () =>
@@ -174,6 +181,10 @@ export function BoardMenu() {
 								</MenuContent>
 							</MenuSub>
 						)}
+						<MenuItem onClick={() => useJoinDialog.setState({ link: "" })}>
+							<BarIcon icon={UserMultipleIcon} />
+							Join a shared canvas...
+						</MenuItem>
 						<MenuSeparator />
 						<MenuItem
 							onClick={() =>

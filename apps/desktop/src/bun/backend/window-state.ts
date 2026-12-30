@@ -121,7 +121,12 @@ export class WindowState {
 
 	pushPendingOpen(payload: PendingOpenPayload) {
 		const last = this.pendingOpen[this.pendingOpen.length - 1];
-		if (last && last.workspace === payload.workspace && last.file === payload.file)
+		if (
+			last &&
+			last.workspace === payload.workspace &&
+			last.file === payload.file &&
+			last.link === payload.link
+		)
 			return;
 		this.pendingOpen.push(payload);
 	}

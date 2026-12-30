@@ -4,7 +4,6 @@ vi.mock("@/lib/native", () => ({ invoke: vi.fn() }));
 // Needs a browser, and nothing here uses it.
 vi.mock("@excalidraw/excalidraw", () => ({}));
 
-import { toKnownElements } from "../src/mainview/lib/canvas/board-file";
 import { isImageLink } from "../src/mainview/lib/canvas/media";
 import {
 	chooseLiveSites,
@@ -193,13 +192,6 @@ test("links named like an image are told from pages", () => {
 	expect(isImageLink("https://a.com/x.PNG?w=1#a")).toBe(true);
 	for (const url of ["https://a.com/?f=x.png", "https://a.com/png", "x.png"])
 		expect(isImageLink(url)).toBe(false);
-});
-
-test("sticky notes from newer Excalidraws become rectangles", () => {
-	const note = { id: "n", type: "stickynote", baseHeight: 10, height: 90 };
-	expect(toKnownElements([note])).toEqual([
-		{ id: "n", type: "rectangle", height: 90, fillStyle: "solid" },
-	]);
 });
 
 test("toBackdropColor matches dark-mode invert(93%) hue-rotate(180deg)", () => {

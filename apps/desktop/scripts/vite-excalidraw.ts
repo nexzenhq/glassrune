@@ -11,7 +11,7 @@ const packageDir = path.resolve(
 const FONTS_URL = "assets/excalidraw/fonts";
 /** Xiaolai (Chinese handwriting) is 12 MB; system font stands in. */
 const SKIPPED_FONTS = new Set(["Xiaolai"]);
-const CDN_FALLBACK = /\b\w+\.push\(new URL\(\w+,\s*[\w$]+\.ASSETS_FALLBACK_URL\)\)/;
+const CDN_FALLBACK = /[\w$]+\.push\(new URL\([\w$]+,\s*[\w$]+\.ASSETS_FALLBACK_URL\)\)/;
 const EMPTY_MODULE = "\0glassrune-excalidraw-empty";
 
 const fontFiles = () => {
@@ -53,12 +53,8 @@ export const excalidraw = (): Plugin[] => {
 			enforce: "pre",
 			resolveId(source, importer) {
 				if (!importer?.includes("@excalidraw/excalidraw")) return;
-				// Text-to-diagram is not offered, and the app is in English.
-				if (
-					source === "@excalidraw/mermaid-to-excalidraw" ||
-					/^\.\/locales\/(?!en-|percentages-)/.test(source)
-				)
-					return EMPTY_MODULE;
+				// The app is in English.
+				if (/^\.\/locales\/(?!en-|percentages-)/.test(source)) return EMPTY_MODULE;
 			},
 			load: (id) => (id === EMPTY_MODULE ? "export default {};" : undefined),
 			transform(code, id) {
