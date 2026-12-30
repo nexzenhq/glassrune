@@ -69,7 +69,10 @@ const IMAGE_TYPES: readonly BinaryFileData["mimeType"][] = [
 /** The type may come from someone else, so anything unknown is saved as a picture too. */
 export const toImageExtension = (type: BinaryFileData["mimeType"]) =>
 	IMAGE_TYPES.includes(type)
-		? type.replace(/^image\/(?:x-)?|\+xml$/g, "").replace("jpeg", "jpg")
+		? type
+				.replace(/^image\/|\+xml$/g, "")
+				.replace("jpeg", "jpg")
+				.replace("x-icon", "ico")
 		: "png";
 
 const latin1 = new TextDecoder("latin1");
