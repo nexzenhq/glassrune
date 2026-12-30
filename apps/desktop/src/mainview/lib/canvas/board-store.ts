@@ -3,12 +3,12 @@ import { createContext, use } from "react";
 import { create, createStore, useStore, type StoreApi } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import type { AppState, UserToFollow } from "@excalidraw/excalidraw/types";
+import type { AppState } from "@excalidraw/excalidraw/types";
+import type { ShareUi } from "@glassrune/canvas-share/session";
 import type { BoardLibrary } from "../../../shared/rpc";
 import type { CanvasHistoryState, CanvasToggles } from "./bridge";
 import type { CanvasSession } from "./controller";
 import { PLACEHOLDER_FILE_ID } from "./media";
-import type { ShareState } from "./share/session";
 import { toSite, type SiteData } from "./site-data";
 
 export type SiteStatus = "loading" | "loaded" | "reloading" | "failed";
@@ -150,7 +150,7 @@ export const describeUi = (
 };
 export type CanvasStyle = NonNullable<ReturnType<typeof describeUi>["style"]>;
 
-export interface BoardUi {
+export interface BoardUi extends ShareUi {
 	controller: CanvasController | null;
 	nativeUi: boolean;
 	tool: string;
@@ -162,12 +162,7 @@ export interface BoardUi {
 	popup: string;
 	exportOpen: boolean;
 	shareOpen: boolean;
-	/** Set while this board is shared with others. */
-	share: ShareState | null;
-	/** Whose view this one follows. */
-	following: UserToFollow | null;
 	empty: boolean;
-	background: string;
 	history: CanvasHistoryState;
 	selection: CanvasSelection;
 	style: CanvasStyle | null;

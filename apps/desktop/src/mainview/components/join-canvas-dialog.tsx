@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { parseShareLink } from "@glassrune/canvas-share/links";
 import { showEditorNotice } from "@/components/editor-area/editor-notice-store";
 import { ShareNameField } from "@/components/share-name-field";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,7 @@ import { navigateToFile } from "@/hooks/editor-api";
 import { useRefreshDirectory } from "@/hooks/use-file-tree";
 import { useWorkspaceRoot } from "@/hooks/use-workspace";
 import { createBoard } from "@/lib/boards";
-import { parseShareLink, useJoinDialog } from "@/lib/share-links";
+import { useJoinDialog } from "@/lib/share-links";
 
 const close = () => useJoinDialog.setState({ link: null });
 
@@ -61,7 +62,7 @@ const JoinForm = ({ startLink }: { startLink: string }) => {
 					id={id}
 					value={link}
 					onValueChange={setLink}
-					placeholder="glassrune://join/..."
+					placeholder="https://glassrune.nexzen.sh/collab/..."
 					aria-invalid={(link !== "" && !isValid) || undefined}
 					className="w-full"
 				/>

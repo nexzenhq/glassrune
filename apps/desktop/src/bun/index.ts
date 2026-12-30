@@ -11,7 +11,7 @@ import Electrobun, {
 } from "electrobun/main";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { APP_SCHEME } from "../shared/app-scheme";
+import { APP_SCHEME } from "@glassrune/canvas-share/links";
 import { releaseChannelOf, type ReleaseChannel } from "../shared/release";
 import type {
 	AppRPC,

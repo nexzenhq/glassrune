@@ -25,6 +25,7 @@ import {
 } from "@excalidraw/excalidraw/fonts/google";
 import type { ClipboardData } from "@excalidraw/excalidraw/clipboard";
 import type { ExcalidrawImperativeAPI, UIOptions } from "@excalidraw/excalidraw/types";
+import { toElementLink } from "@glassrune/canvas-share/links";
 import { Logout01Icon } from "@hugeicons/core-free-icons";
 import { showEditorNotice } from "@/components/editor-area/editor-notice-store";
 import { Button } from "@/components/ui/button";
@@ -50,11 +51,7 @@ import {
 	useCanvasPrefs,
 	type BoardStore,
 } from "@/lib/canvas/board-store";
-import {
-	createCanvasSession,
-	toElementLink,
-	type CanvasSession,
-} from "@/lib/canvas/controller";
+import { createCanvasSession, type CanvasSession } from "@/lib/canvas/controller";
 import { connectLibrary, libraryAdapter, syncLibrary } from "@/lib/canvas/library";
 import { createSitesManager, type UnderlaySite } from "@/lib/canvas/live";
 import {
@@ -308,7 +305,7 @@ function CanvasEditor({
 
 		const path = getBoardFile(fileId)?.path;
 		const link = path && takePendingJoin(path);
-		if (link) void session.controller.join(link);
+		if (link) session.controller.join(link);
 		const notes = path && takePendingNotes(path);
 		if (notes)
 			void session.controller

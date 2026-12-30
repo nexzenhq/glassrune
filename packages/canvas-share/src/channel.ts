@@ -4,6 +4,9 @@
  */
 import { z } from "zod";
 
+/** Not offered on a canvas, and unsafe from a file or someone else. */
+export const BLOCKED_TYPES: ReadonlySet<string> = new Set(["iframe", "magicframe"]);
+
 const point = z.object({ x: z.number(), y: z.number() });
 
 const number = z.number();

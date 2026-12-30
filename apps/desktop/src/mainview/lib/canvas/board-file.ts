@@ -13,7 +13,8 @@ import type {
 import { showEditorNotice } from "@/components/editor-area/editor-notice-store";
 import { registerPendingEdits } from "@/lib/pending-edits";
 import { useEditorStore } from "@/stores/editor-store";
-import { BLOCKED_TYPES, EMPTY_BOARD } from "../../../shared/board-file";
+import { BLOCKED_TYPES } from "@glassrune/canvas-share/channel";
+import { EMPTY_BOARD } from "../../../shared/board-file";
 import { PLACEHOLDER_FILE_ID } from "./media";
 import { toAdoptedData } from "./site-data";
 

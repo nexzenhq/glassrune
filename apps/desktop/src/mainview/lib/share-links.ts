@@ -1,22 +1,7 @@
-/** Links to a shared canvas, and what `glassrune://` links open. */
+/** What `glassrune://` links open, and the name used on shared canvases. */
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { APP_SCHEME } from "../../shared/app-scheme";
-
-/** What a share link holds. The key never leaves the link, so only people who have
- *  it can read or join the canvas. */
-export interface ShareAddress {
-	room: string;
-	key: string;
-}
-
-export const toShareLink = ({ room, key }: ShareAddress) =>
-	`${APP_SCHEME}join/#${room}.${key}`;
-
-export const parseShareLink = (text: string): ShareAddress | null => {
-	const [, room, key] = /\/join\/?#([0-9a-f]{32})\.([\w-]{43})$/.exec(text.trim()) ?? [];
-	return room && key ? { room, key } : null;
-};
+import { parseShareLink } from "@glassrune/canvas-share/links";
 
 /** The name others see next to this person's cursor. Kept on this computer. */
 export const useShareProfile = create(

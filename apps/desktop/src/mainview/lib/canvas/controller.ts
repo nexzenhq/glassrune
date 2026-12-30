@@ -17,6 +17,9 @@ import type {
 	ExcalidrawImperativeAPI,
 	NormalizedZoomValue,
 } from "@excalidraw/excalidraw/types";
+import { parseElementLink, parseShareLink } from "@glassrune/canvas-share/links";
+import { joinRoom, openRoom } from "@glassrune/canvas-share/peer";
+import { createShareSession } from "@glassrune/canvas-share/session";
 import { showEditorNotice } from "@/components/editor-area/editor-notice-store";
 import { navigateToFile } from "@/hooks/editor-api";
 import { getWorkspaceRoot } from "@/hooks/workspace-api";
@@ -52,6 +55,7 @@ import {
 	isImageLink,
 	LIBRARY_EXTENSION,
 	pickFiles,
+	PLACEHOLDER_FILE_ID,
 	readScene,
 	renderExport,
 	toElements,
@@ -60,8 +64,6 @@ import {
 	type Intake,
 	type LibraryItem,
 } from "./media";
-import { joinRoom, openRoom } from "./share/peer";
-import { createShareSession } from "./share/session";
 import {
 	fitPost,
 	getPlayer,
@@ -69,14 +71,11 @@ import {
 	resizeSiteData,
 	toCustomData,
 	toSite,
+	withOwnSiteMode,
 	type SiteData,
 } from "./site-data";
 
 const toIcon = (icon: IconSvgElement) => createElement(HugeiconsIcon, { icon, size: 16 });
-/** Links to an item look like excalidraw.com's own, so they work in both. */
-const ELEMENT_LINK_HOST = "excalidraw.com";
-export const toElementLink = (id: string) =>
-	`https://${ELEMENT_LINK_HOST}/?element=${encodeURIComponent(id)}`;
 /** Room for the bars when a board is fit to the screen, in pixels. */
 const FIT_OFFSETS = { top: 64, right: 40, bottom: 104, left: 40 };
 const toBase64 = async (blob: Blob) => (await blobToDataUrl(blob)).split(",")[1] ?? "";
@@ -615,7 +614,11 @@ export const createCanvasSession = (opts: {
 		transport: { openRoom, joinRoom },
 		getName: () => useShareProfile.getState().name,
 		setBackground,
+		adopt: withOwnSiteMode,
+		ownFileId: PLACEHOLDER_FILE_ID,
 		onJoin: () => zoomToFit(),
+		onNotice: showEditorNotice,
+		copyNote: "Your copy stays in this file.",
 	});
 
 	const notifyChange = () =>
@@ -661,7 +664,10 @@ export const createCanvasSession = (opts: {
 		clear,
 		setBackground,
 		share: share.start,
-		join: share.join,
+		join: (link: string) => {
+			const address = parseShareLink(link);
+			if (address) void share.join(address);
+		},
 		stopSharing: share.stop,
 		openHelp: () => api.updateScene({ appState: { openDialog: { name: "help" } } }),
 		addLibraryItems: async (items: readonly LibraryItem[], point?: Point) => {
@@ -757,11 +763,8 @@ export const createCanvasSession = (opts: {
 			sites.hideHint();
 		},
 		openLink: async (href: string) => {
-			if (URL.canParse(href)) {
-				const { hostname, searchParams } = new URL(href);
-				const id = hostname === ELEMENT_LINK_HOST && searchParams.get("element");
-				if (id) return goTo(id);
-			}
+			const id = parseElementLink(href);
+			if (id) return goTo(id);
 			const path = getBoardFile(fileId)?.path;
 			if (!path) return;
 			const target = await resolveLinkTarget(href, path, getWorkspaceRoot(), fileExists);

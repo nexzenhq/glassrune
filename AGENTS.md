@@ -4,7 +4,7 @@ Glassrune is a local-first markdown editor built with Electrobun, Bun, React, Ta
 
 ## Monorepo
 
-This repo is a Bun workspace. `apps/desktop` is the Electrobun app, and everything below is about it. `apps/web` is the website, with its own `AGENTS.md`. There is no shared package until something is actually shared.
+This repo is a Bun workspace. `apps/desktop` is the Electrobun app, and everything below is about it. `apps/web` is the website, with its own `AGENTS.md`. `packages/canvas-share` is live sharing of a canvas, which both use.
 
 Run `bun install` at the root. Root scripts call into the apps (`bun run dev`, `bun run build`, `bun run verify`), or use `bun run --cwd apps/<app> <script>`.
 
@@ -64,7 +64,7 @@ Paths are relative to `apps/desktop`.
 - `src/mainview/stores/` holds the Zustand stores, and `hooks/` holds the APIs that components use to reach them.
 - `src/mainview/lib/native.ts` and `lib/ipc.ts` are the only places the webview talks to the main process.
 - `src/mainview/components/canvas/` and `lib/canvas/` are the canvas: `.excalidraw` files, opened and saved like notes. `board-file.ts` writes back what someone did not change as it was and merges changes made elsewhere. `bridge.ts` is the only code that reaches past Excalidraw's public API, so its version is pinned (a preview build, for features the last release lacks).
-- `lib/canvas/share/` is live sharing over PeerJS. The owner's app is the hub: it relays every change and decides who may edit by which key from the link opens their messages. Treat messages from others as untrusted and validate them in `channel.ts`. Share links use `glassrune://`, handled in `src/bun/index.ts` and `lib/share-links.ts`.
+- `packages/canvas-share/` (from the root) is live sharing over PeerJS, for the app and for guests in a browser at `/collab` on the website. An older app may meet a newer website, so keep its messages compatible. The owner's app is the hub: it relays every change and decides who may edit by which key from the link opens their messages. Treat messages from others as untrusted and validate them in `channel.ts`. Share links are web links; the page offers a `glassrune://` one, handled in `src/bun/index.ts` and `lib/share-links.ts`.
 - Live sites on a canvas are web views behind the page (`native/macos/site_views.m` on macOS, `native/win/site_views.cpp` on Windows), which shows them through holes in everything marked `data-window-tint`. `lib/site-views.ts` bridges to them (directly on macOS, via Bun FFI on Windows). Linux shows a picture or a card.
 - `native/macos/` (Objective-C) and `native/win/` (C++) are compiled by `scripts/pre-build.ts` before each build.
 - `src/bun/backend/updates.ts` installs updates and switches channels; `update-recovery.ts` brings the old app back when a new one does not start. Every edit must be on disk before either replaces the app.

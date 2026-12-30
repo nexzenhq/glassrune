@@ -16,7 +16,8 @@ import type {
 } from "@excalidraw/excalidraw/element/types";
 import type { BinaryFileData, BinaryFiles } from "@excalidraw/excalidraw/types";
 import { fetchImage } from "@/lib/ipc";
-import { BLOCKED_TYPES, isBoardPath } from "../../../shared/board-file";
+import { BLOCKED_TYPES } from "@glassrune/canvas-share/channel";
+import { isBoardPath } from "../../../shared/board-file";
 import { convertFileSrc } from "@/lib/native";
 import { getRelativeLink } from "@/lib/paths";
 import { newMediaSize, newSiteSize, type Box, type BoxSize } from "./layout";

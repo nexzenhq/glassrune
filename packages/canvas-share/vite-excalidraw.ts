@@ -1,4 +1,5 @@
-/** Trims Excalidraw at build time and bundles its fonts locally (no CDN). */
+/** Trims Excalidraw at build time and bundles its fonts locally (no CDN). Does nothing
+ *  in a build without Excalidraw, such as that of the website's static pages. */
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -27,6 +28,7 @@ const fontFiles = () => {
 };
 
 export const excalidraw = (): Plugin[] => {
+	let isUsed = false;
 	let removedFallback = false;
 	return [
 		{
@@ -43,6 +45,7 @@ export const excalidraw = (): Plugin[] => {
 				});
 			},
 			generateBundle() {
+				if (!isUsed) return;
 				for (const { url, source } of fontFiles())
 					this.emitFile({ type: "asset", fileName: url, source: readFileSync(source) });
 			},
@@ -52,24 +55,24 @@ export const excalidraw = (): Plugin[] => {
 			apply: "build",
 			enforce: "pre",
 			resolveId(source, importer) {
-				if (!importer?.includes("@excalidraw/excalidraw")) return;
 				// The app is in English.
-				if (/^\.\/locales\/(?!en-|percentages-)/.test(source)) return EMPTY_MODULE;
+				const isOtherLanguage =
+					importer?.includes("@excalidraw/excalidraw") &&
+					/^\.\/locales\/(?!en-|percentages-)/.test(source);
+				return isOtherLanguage ? EMPTY_MODULE : undefined;
 			},
 			load: (id) => (id === EMPTY_MODULE ? "export default {};" : undefined),
 			transform(code, id) {
-				if (
-					!id.includes("@excalidraw/excalidraw/dist") ||
-					!code.includes("ASSETS_FALLBACK_URL")
-				)
-					return;
+				if (!id.includes("@excalidraw/excalidraw/dist")) return undefined;
+				isUsed = true;
+				if (!code.includes("ASSETS_FALLBACK_URL")) return undefined;
 				const next = code.replace(CDN_FALLBACK, "void 0");
 				if (next === code) this.error("Excalidraw's CDN font fallback changed.");
 				removedFallback = true;
 				return { code: next, map: null };
 			},
 			buildEnd(error) {
-				if (!error && !removedFallback)
+				if (!error && isUsed && !removedFallback)
 					this.error("Excalidraw's CDN font fallback was not removed.");
 			},
 		},

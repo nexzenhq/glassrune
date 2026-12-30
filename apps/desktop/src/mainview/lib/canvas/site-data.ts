@@ -2,7 +2,10 @@
  * Sites, embedded players (YouTube / X), resize/post-fit math, live-site
  * budget, dark-mode backdrop color inversion, and even-odd `clip-path` holes.
  */
-import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type {
+	ExcalidrawElement,
+	OrderedExcalidrawElement,
+} from "@excalidraw/excalidraw/element/types";
 import type { Box, BoxSize } from "./layout";
 
 export const DEFAULT_SITE_WIDTH = 1440;
@@ -115,6 +118,22 @@ export const toAdoptedData = (element: SiteElement) => {
 	if (data && toLink(data.url) === toLink(site.url)) return null;
 	const { moodmark: _, ...rest } = (element.customData ?? {}) as Record<string, unknown>;
 	return { ...rest, ...toCustomData(site) };
+};
+
+/** Whether a website runs is up to the person at this computer, not to who shares it. */
+export const withOwnSiteMode = (local: readonly OrderedExcalidrawElement[]) => {
+	const own = new Map(local.map((el) => [el.id, el]));
+	return (el: OrderedExcalidrawElement): OrderedExcalidrawElement => {
+		const site = toSite(el);
+		if (!site) return el;
+		const known = own.get(el.id);
+		const ownSite = known && toSite(known);
+		const mode = ownSite?.url === site.url ? ownSite.mode : "auto";
+		return {
+			...el,
+			customData: { ...el.customData, ...toCustomData({ ...site, mode }) },
+		};
+	};
 };
 
 const toSeconds = (time: string | null) => {
