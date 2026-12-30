@@ -44,6 +44,10 @@ const goTo = (api: ExcalidrawImperativeAPI, id?: string) => {
 		api.setViewport({ target, fit: "scale-down", offsets: TOOLBAR_OFFSETS });
 };
 
+/** Changes with everything a saved copy holds. */
+const versionOf = (api: ExcalidrawImperativeAPI) =>
+	`${getSceneVersion(api.getSceneElements())} ${api.getAppState().viewBackgroundColor}`;
+
 const saveCopy = (api: ExcalidrawImperativeAPI) => {
 	const text = serializeAsJSON(
 		api.getSceneElements(),
@@ -75,7 +79,7 @@ export default function SharedCanvas({
 	const sessionRef = useRef<ReturnType<typeof createShareSession> | null>(null);
 	/** The background Excalidraw showed last, as it applies a new one a moment later. */
 	const shownBackground = useRef("");
-	const savedVersion = useRef(-1);
+	const savedVersion = useRef("");
 	const [hasCanvas, setHasCanvas] = useState(false);
 	const [notice, setNotice] = useState("");
 	const share = useStore(store, (s) => s.share);
@@ -113,9 +117,9 @@ export default function SharedCanvas({
 
 	/** While not connected, the only copy of new changes is on this page. */
 	const hasUnsaved = () => {
-		const elements = api?.getSceneElements() ?? [];
-		if (store.getState().share?.status === "live" || elements.length === 0) return false;
-		return getSceneVersion(elements) !== savedVersion.current;
+		if (!api?.getSceneElements().length) return false;
+		if (store.getState().share?.status === "live") return false;
+		return versionOf(api) !== savedVersion.current;
 	};
 	useBlocker({
 		enableBeforeUnload: hasUnsaved,
@@ -218,7 +222,7 @@ export default function SharedCanvas({
 								onClick={() => {
 									if (!api) return;
 									saveCopy(api);
-									savedVersion.current = getSceneVersion(api.getSceneElements());
+									savedVersion.current = versionOf(api);
 								}}
 							>
 								Save a copy
