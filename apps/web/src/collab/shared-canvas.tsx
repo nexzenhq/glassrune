@@ -5,7 +5,6 @@ import { useBlocker } from "@tanstack/react-router";
 import { createStore, useStore } from "zustand";
 import {
 	Excalidraw,
-	getSceneVersion,
 	MainMenu,
 	MIME_TYPES,
 	serializeAsJSON,
@@ -44,17 +43,10 @@ const goTo = (api: ExcalidrawImperativeAPI, id?: string) => {
 		api.setViewport({ target, fit: "scale-down", offsets: TOOLBAR_OFFSETS });
 };
 
-/** Changes with everything a saved copy holds. */
-const versionOf = (api: ExcalidrawImperativeAPI) =>
-	`${getSceneVersion(api.getSceneElements())} ${api.getAppState().viewBackgroundColor}`;
+const toCopy = (api: ExcalidrawImperativeAPI) =>
+	serializeAsJSON(api.getSceneElements(), api.getAppState(), api.getFiles(), "local");
 
-const saveCopy = (api: ExcalidrawImperativeAPI) => {
-	const text = serializeAsJSON(
-		api.getSceneElements(),
-		api.getAppState(),
-		api.getFiles(),
-		"local",
-	);
+const download = (text: string) => {
 	const url = URL.createObjectURL(new Blob([text], { type: MIME_TYPES.excalidraw }));
 	const link = document.createElement("a");
 	link.href = url;
@@ -79,7 +71,7 @@ export default function SharedCanvas({
 	const sessionRef = useRef<ReturnType<typeof createShareSession> | null>(null);
 	/** The background Excalidraw showed last, as it applies a new one a moment later. */
 	const shownBackground = useRef("");
-	const savedVersion = useRef("");
+	const savedCopy = useRef("");
 	const [hasCanvas, setHasCanvas] = useState(false);
 	const [notice, setNotice] = useState("");
 	const share = useStore(store, (s) => s.share);
@@ -119,7 +111,7 @@ export default function SharedCanvas({
 	const hasUnsaved = () => {
 		if (!api?.getSceneElements().length) return false;
 		if (store.getState().share?.status === "live") return false;
-		return versionOf(api) !== savedVersion.current;
+		return toCopy(api) !== savedCopy.current;
 	};
 	useBlocker({
 		enableBeforeUnload: hasUnsaved,
@@ -221,8 +213,8 @@ export default function SharedCanvas({
 								className="cursor-pointer link"
 								onClick={() => {
 									if (!api) return;
-									saveCopy(api);
-									savedVersion.current = versionOf(api);
+									savedCopy.current = toCopy(api);
+									download(savedCopy.current);
 								}}
 							>
 								Save a copy
